@@ -86,6 +86,12 @@ section{background:var(--bg);padding:18px 20px;width:min(490px,94%);border-radiu
 h3{margin:0 0 16px}
 #fields{display:grid;gap:10px}
 #fields textarea{height:200px}
+.import-list{max-height:40vh;overflow:auto;overflow-wrap:anywhere}
+.import-list>div,.import-list summary{padding:7px 8px;background:var(--soft);border-bottom:1px solid var(--line)}
+.import-list summary{cursor:pointer}
+.import-list details div{padding:4px 20px}
+#fields input[type=file]{width:100%}
+#fields .bad{overflow-wrap:anywhere}
 .actions{justify-content:flex-end}
 p{overflow-wrap:anywhere;margin:10px 0}
 #toast{position:fixed;bottom:36px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:6px;z-index:6;max-width:90%;overflow-wrap:anywhere}

@@ -1,4 +1,4 @@
-# YankAPI 0.1.1
+# YankAPI 0.1.2
 
 插件 ID 为 `com.yank.api`，发布者为 `yank`。DBX 工作台负责编辑和显示，运行在 DBX 主机上的 Go 进程负责发送请求。安装后无需另外部署 HTTP 代理或安装 Go、Node.js。
 
@@ -10,17 +10,32 @@
 | --- | --- | --- |
 | Windows x64 | `windows-x64` | 适用于 x64 版 DBX |
 | Linux x86_64 | `linux-x64` | 在服务端确认架构 |
-| Linux aarch64 | `linux-arm64` | v0.1.1 发布包需要 glibc 2.34 或更高版本。麒麟 V10 用户请先看[静态构建说明](#麒麟-v10-静态构建) |
+| Linux aarch64 | `linux-arm64` | v0.1.2 关闭 CGO。麒麟 V10 用户可参阅[静态构建说明](#麒麟-v10-静态构建) |
 | macOS Intel | `darwin-x64` | 适用于 Intel 版 DBX |
 | macOS Apple 芯片 | `darwin-arm64` | 适用于原生 ARM64 版 DBX |
 
-1. 用 Windows 的 `Get-FileHash`、Linux 的 `sha256sum` 或 macOS 的 `shasum -a 256` 计算安装包摘要。GitHub 发布包请对照 [release-candidates.json](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.1/release-candidates.json) 中相应目标的 `sha256`，本地构建包请对照同次构建的 `.artifact.json`。原生进程使用 DBX 运行账户权限，请确认来源可信。
+1. 用 Windows 的 `Get-FileHash`、Linux 的 `sha256sum` 或 macOS 的 `shasum -a 256` 计算安装包摘要。GitHub 发布包请对照 [release-candidates.json](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.2/release-candidates.json) 中相应目标的 `sha256`，本地构建包请对照同次构建的 `.artifact.json`。原生进程使用 DBX 运行账户权限，请确认来源可信。
 2. Web 0.6.60 服务默认拒绝未签名包。如需部署此开发包，管理员须在 DBX Web 服务或容器启动环境中设置 `DBX_ALLOW_UNSIGNED_PLUGINS=1`，重启使其生效。安装期间请限制服务访问，安装后恢复原设置并重启。桌面版不需要此服务端设置。
 3. 在 DBX 插件中心允许安装未签名开发包，从本地安装对应平台的文件，然后关闭该选项。用工具栏或命令面板中的“打开 YankAPI”进入工作台。
 4. 建立一个环境并添加 `baseUrl`，填入从 DBX 主机能访问的测试服务地址。在地址框输入 `{{baseUrl}}/health`，按实际健康检查路径调整，点击发送，检查状态码、耗时、正文和响应头。请求从 DBX 进程所在主机或容器发出，Web 上的 localhost 指向服务器或容器自身。
 5. 保存请求后重开插件，确认集合、环境和历史仍在。分别检查 HTTP、使用受信任证书的 HTTPS 和可取消的慢请求。若出现权限错误，确认 DBX 运行账户有数据目录写权限，安装目录允许执行文件。容器需要持久化 DBX 数据目录。
 
 五个平台均已完成 GitHub Actions 构建。Windows x64 已通过本地请求测试，另行静态构建的 Linux ARM64 后端已在 QEMU 中通过初始化握手。麒麟 V10 实机、Linux x64 和两种 macOS 环境尚未完成安装验收。
+
+## 导入接口
+
+在工具栏点击“导入”，选择本地文件或粘贴文本，点击“继续”。展开预览中的集合检查请求和转换提醒，确认后才会保存。同名集合和环境自动加序号。导入不会发送请求。
+
+| 来源 | 转换方式 |
+| --- | --- |
+| OpenAPI 3、Swagger 2 规范文档 | 支持 JSON 和 YAML。按文档标题与首个标签分组，读取路径、查询参数、请求头和请求体。优先使用示例值，缺少正文示例时按模型生成可编辑的样例。 |
+| Postman Collection v2.0、v2.1 | 导入集合 JSON，按文件夹路径拆成集合，保留启用的参数、常见鉴权、原始正文和 URL 编码表单。 |
+| Postman 环境 | 选择导出的环境 JSON，导入后从顶部环境列表切换。当前环境的同名变量优先于集合默认值。 |
+| cURL | 粘贴命令后打开一个待编辑的请求标签页。 |
+
+- 规范文档只解析当前文件中的引用。相对服务地址需填写 `baseUrl`，未提供示例的路径参数会转成 `{{id}}` 等占位符。发送前请核对地址、样例和鉴权值。
+- 集合变量保存为“集合名 · 变量”环境。变量值和凭证按明文保存。导入不会执行脚本或读取请求引用的本地文件。脚本、文件上传、multipart、二进制正文和部分高级鉴权无法自动转换。
+- 单个文档上限 8 MiB，转换后整个工作区仍受 4 MiB 限制。解析通过内置的 js-yaml 4.3.3 在本地完成，[许可证](../assets/js-yaml-LICENSE.txt)随包提供。
 
 ## 使用范围
 
@@ -55,11 +70,11 @@ dbx-plugin.cmd package .
 
 ### 麒麟 V10 静态构建
 
-GitHub 的 v0.1.1 Linux ARM64 后端依赖 `GLIBC_2.34`，无法在 glibc 2.28 上直接运行。请在具备 Go 1.24+ 和官方 CLI 的 Linux ARM64 构建机或模拟机中关闭 CGO，使用 ARMv8.0 目标构建。构建机可以独立于线上 DBX Web 服务器。
+GitHub 的 v0.1.1 Linux ARM64 后端依赖 `GLIBC_2.34`，无法在 glibc 2.28 上直接运行。v0.1.2 起发布工作流已关闭 Linux CGO。自行构建时，请在具备 Go 1.24+ 和官方 CLI 的 Linux ARM64 构建机或模拟机中关闭 CGO，使用 ARMv8.0 目标构建。构建机可以独立于线上 DBX Web 服务器。
 
 ```sh
 CGO_ENABLED=0 GOARM64=v8.0 dbx-plugin package .
-unzip -p dist/com.yank.api-0.1.1-linux-arm64.dbxp bin/linux-arm64/dbx-plugin-yank-api > dist/yankapi-arm64
+unzip -p dist/com.yank.api-0.1.2-linux-arm64.dbxp bin/linux-arm64/dbx-plugin-yank-api > dist/yankapi-arm64
 readelf -lW dist/yankapi-arm64
 readelf -V dist/yankapi-arm64
 ```
@@ -80,7 +95,7 @@ python receive.py
 
 ```powershell
 python -X utf8 tests/check.py
-node --test tests/request.test.mjs
+node --test tests/*.test.mjs
 ```
 
 注意，原有的 `build.py` 使用自定义交叉打包流程，会覆盖同名 ARM64 包。使用官方流程时请跳过该脚本。测试从实际安装包读取二进制，在 Windows 回环服务上测试请求。修改版本时同步更新 `manifest.json` 和 `backend/main.go`。

@@ -238,7 +238,8 @@ function response() {
 }
 function prepared() {
   const env=data.envs.find(e=>e.id===data.selected)
-  return prepare(tab.r,Object.fromEntries(pairs(env?.rows||[])))
+  const defaults=data.envs.find(e=>e.id===groupOf(tab.r.id)?.defaultsId)
+  return prepare(tab.r,Object.fromEntries([...pairs(defaults?.rows||[]),...pairs(env?.rows||[])]))
 }
 async function send() {
   const t=tab
@@ -400,10 +401,75 @@ $('url').oninput=()=>{
   if (tab.edit==='参数') edit()
   change()
 }
+function previewImport(plan) {
+  const groups=new Set(data.groups.map(g=>g.name))
+  const envs=new Set(data.envs.map(e=>e.name))
+  function unique(name,names) {
+    let result=name,i=2
+    while (names.has(result)) result=name+' ('+(i++)+')'
+    names.add(result)
+    return result
+  }
+  const fields=[el('b','',plan.format+' · '+plan.count+' 个请求 · '+plan.variables.length+' 个变量')]
+  const env=plan.variables.length?{id:uid(),name:unique(plan.name,envs),rows:plan.variables}:null
+  const list=el('div','import-list')
+  if (env) list.append(el('div','', '环境 · '+env.name))
+  for (const g of plan.groups) {
+    g.name=unique(g.name,groups)
+    g.id=uid()
+    if (env) g.defaultsId=env.id
+    const details=el('details')
+    details.append(el('summary','',g.name+' ('+g.items.length+')'))
+    for (const r of g.items) {
+      r.id=uid()
+      details.append(el('div','',r.method+'  '+r.name))
+    }
+    list.append(details)
+  }
+  fields.push(list)
+  for (const msg of plan.warnings) fields.push(el('div','bad',msg))
+  dialog('确认导入',fields,()=>{
+    if (!revision) throw Error('工作区不可用，无法导入')
+    const work=async()=>{
+      const next={...data,groups:data.groups.concat(plan.groups),envs:env?data.envs.concat(env):data.envs}
+      if (new TextEncoder().encode(JSON.stringify(next)).length>4*1024*1024) throw Error('导入后工作区超过 4 MiB，请拆分或清理后重试')
+      revision=await invoke('workspace/save',{data:next,revision})
+      data.groups.push(...plan.groups)
+      if (env) data.envs.push(env)
+      sidebar='集合'
+      $('filter').value=''
+      $('overlay').hidden=true
+      if (plan.count) openTab(plan.groups[0].items[0])
+      else render()
+      toast(plan.count?'已导入 '+plan.count+' 个请求':'已导入环境 '+env.name)
+    }
+    $('confirm').disabled=$('dismiss').disabled=true
+    saving=saving.then(work).catch(toast).finally(()=>{
+      $('confirm').disabled=$('dismiss').disabled=false
+    })
+    return false
+  },'请求和变量将以明文保存在 DBX 主机上。','确认导入')
+}
 $('import').onclick=()=>{
   const area=el('textarea')
-  area.placeholder="curl 'https://example.com'"
-  dialog('导入 cURL',[area],()=>openTab(parseCurl(area.value),true),'','导入')
+  area.placeholder='粘贴 OpenAPI 3 / Swagger 2 文档、Postman 集合或环境 JSON、cURL 命令'
+  area.spellcheck=false
+  const file=el('input')
+  file.type='file'
+  file.accept='.json,.yaml,.yml,.txt,.curl'
+  file.onchange=async()=>{
+    const selected=file.files[0]
+    if (!selected) return
+    area.value=''
+    if (selected.size>8*1024*1024) return toast('文件超过 8 MiB，请拆分后导入')
+    try {area.value=await selected.text()} catch {toast('文件读取失败')}
+  }
+  dialog('导入接口',[file,area],()=>{
+    const text=area.value.trim()
+    if (/^curl(\.exe)?\s/i.test(text)) return openTab(parseCurl(text),true)
+    previewImport(parseDocument(text))
+    return false
+  },'','继续')
 }
 $('export').onclick=()=>{
   try {displayText('导出 cURL',toCurl(prepared()),'已展开环境变量，复制前请检查敏感信息。')}
