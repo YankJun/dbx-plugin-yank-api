@@ -1,21 +1,26 @@
 # YankAPI 0.1.1
 
-插件 ID 为 `com.yank.api`，发布者为 `yank`。两端均使用 DBX 的工作台和本地 Go 进程。插件不需要另外部署 HTTP 代理，也不需要在运行环境安装 Go 或 Node。
+插件 ID 为 `com.yank.api`，发布者为 `yank`。DBX 工作台负责编辑和显示，运行在 DBX 主机上的 Go 进程负责发送请求。安装后无需另外部署 HTTP 代理或安装 Go、Node.js。
 
 ## 安装与验收
 
-| 环境 | dist 中的未签名开发包 |
-| --- | --- |
-| Windows x64 桌面端 0.6.77-beta.20261201.1 | `com.yank.api-0.1.1-windows-x64.dbxp` |
-| 麒麟 V10 aarch64，DBX Web 0.6.60 | `com.yank.api-0.1.1-linux-arm64.dbxp` |
+从[下载表](../README.md#下载安装)获取与 DBX 主机匹配的未签名开发包。使用 DBX Web 时，在运行服务的服务器或容器内执行 `uname -m`。Linux 用户还可用 `getconf GNU_LIBC_VERSION` 查看 glibc 版本。
 
-1. 在可信环境中用 `Get-FileHash` 或 `sha256sum` 核对安装包与同名 `.artifact.json` 的 SHA-256。安装前确认来源可信，原生进程使用 DBX 运行账户权限。
+| DBX 运行环境 | 目标标识 | 选包提示 |
+| --- | --- | --- |
+| Windows x64 | `windows-x64` | 适用于 x64 版 DBX |
+| Linux x86_64 | `linux-x64` | 在服务端确认架构 |
+| Linux aarch64 | `linux-arm64` | v0.1.1 发布包需要 glibc 2.34 或更高版本。麒麟 V10 用户请先看[静态构建说明](#麒麟-v10-静态构建) |
+| macOS Intel | `darwin-x64` | 适用于 Intel 版 DBX |
+| macOS Apple 芯片 | `darwin-arm64` | 适用于原生 ARM64 版 DBX |
+
+1. 用 Windows 的 `Get-FileHash`、Linux 的 `sha256sum` 或 macOS 的 `shasum -a 256` 计算安装包摘要。GitHub 发布包请对照 [release-candidates.json](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.1/release-candidates.json) 中相应目标的 `sha256`，本地构建包请对照同次构建的 `.artifact.json`。原生进程使用 DBX 运行账户权限，请确认来源可信。
 2. Web 0.6.60 服务默认拒绝未签名包。如需部署此开发包，管理员须在 DBX Web 服务或容器启动环境中设置 `DBX_ALLOW_UNSIGNED_PLUGINS=1`，重启使其生效。安装期间请限制服务访问，安装后恢复原设置并重启。桌面版不需要此服务端设置。
 3. 在 DBX 插件中心允许安装未签名开发包，从本地安装对应平台的文件，然后关闭该选项。用工具栏或命令面板中的“打开 YankAPI”进入工作台。
 4. 建立一个环境并添加 `baseUrl`，填入从 DBX 主机能访问的测试服务地址。在地址框输入 `{{baseUrl}}/health`，按实际健康检查路径调整，点击发送，检查状态码、耗时、正文和响应头。请求从 DBX 进程所在主机或容器发出，Web 上的 localhost 指向服务器或容器自身。
 5. 保存请求后重开插件，确认集合、环境和历史仍在。分别检查 HTTP、使用受信任证书的 HTTPS 和可取消的慢请求。若出现权限错误，确认 DBX 运行账户有数据目录写权限，安装目录允许执行文件。容器需要持久化 DBX 数据目录。
 
-ARM64 包使用 Go 的 Linux ARMv8.0 目标，关闭 CGO。测试检查 ELF 机器类型、权限和动态段。尚未在目标麒麟服务器执行，仍需现场验证内核、证书、DNS、服务账户与插件加载。
+五个平台均已完成 GitHub Actions 构建。Windows x64 已通过本地请求测试，另行静态构建的 Linux ARM64 后端已在 QEMU 中通过初始化握手。麒麟 V10 实机、Linux x64 和两种 macOS 环境尚未完成安装验收。
 
 ## 使用范围
 
@@ -30,9 +35,17 @@ ARM64 包使用 Go 的 Linux ARMv8.0 目标，关闭 CGO。测试检查 ELF 机�
 
 ## 重新构建
 
-本项目已按 Go 模板创建，重新打包时在项目根目录执行官方 CLI 0.1.11 的打包命令即可。Go 后端需要分别在 Windows x64 和 Linux ARM64 环境构建。每次都会在 `dist/` 下生成对应平台的未签名 `.dbxp` 和 `.artifact.json`。
+准备 Go 1.22+、Node.js 22+ 和 DBX 官方 CLI。在目标平台的项目根目录执行以下命令。CLI 会按当前主机的系统和架构在 `dist/` 中生成一份未签名 `.dbxp` 和对应的 `.artifact.json`。
 
-在本机 Windows PowerShell 中使用项目内的工具，环境变量仅对当前终端和子进程生效。
+```sh
+npx @dbx-app/plugin-cli@0.1.11 package .
+```
+
+发布 GitHub Release 时，[发布工作流](../.github/workflows/plugin-release.yml)会在五个平台分别构建并汇总校验信息。以下命令用于本地构建和兼容性验证。
+
+### Windows 本地构建
+
+已在 `.tools/` 准备好 Go 和 CLI 时，可在 PowerShell 中执行以下命令。该目录未随源码发布，普通克隆可直接使用上面的 `npx` 命令。
 
 ```powershell
 $env:PATH = "$PWD\.tools\go\bin;$PWD\.tools\node_modules\.bin;$env:PATH"
@@ -40,13 +53,20 @@ $env:CGO_ENABLED = "0"
 dbx-plugin.cmd package .
 ```
 
-在具备 Go 和官方 ARM64 CLI 的 Linux ARM64 主机或模拟机中执行以下命令。构建机可以独立于线上 DBX Web 服务器。
+### 麒麟 V10 静态构建
+
+GitHub 的 v0.1.1 Linux ARM64 后端依赖 `GLIBC_2.34`，无法在 glibc 2.28 上直接运行。请在具备 Go 1.24+ 和官方 CLI 的 Linux ARM64 构建机或模拟机中关闭 CGO，使用 ARMv8.0 目标构建。构建机可以独立于线上 DBX Web 服务器。
 
 ```sh
 CGO_ENABLED=0 GOARM64=v8.0 dbx-plugin package .
+unzip -p dist/com.yank.api-0.1.1-linux-arm64.dbxp bin/linux-arm64/dbx-plugin-yank-api > dist/yankapi-arm64
+readelf -lW dist/yankapi-arm64
+readelf -V dist/yankapi-arm64
 ```
 
-本机隔离的 QEMU 环境位于 `.tools/armvm/`。在该目录中运行以下命令可重新生成镜像、打包及回传。请等待 QEMU 正常退出后再运行最后一行。
+检查程序头中没有 `INTERP` 或 `DYNAMIC` 段，版本信息中没有 `GLIBC_` 依赖。通过后安装本次生成的 `.dbxp`，再按上面的步骤验证请求和持久化。
+
+已配置本地 QEMU 环境的维护者也可在 `.tools/armvm/` 中运行以下命令。镜像和辅助脚本未随仓库发布。请等待 QEMU 正常退出后再运行最后一行。
 
 ```powershell
 python boot.py
@@ -54,7 +74,9 @@ python boot.py
 python receive.py
 ```
 
-回到 Windows 项目根目录，使用 Python 3 和 Node 22+ 测试。
+### 测试
+
+各平台都可运行 Node.js 请求测试。安装包测试需要在 Windows x64 上运行，先将同一版本的 Windows x64 包、静态 Linux ARM64 包和各自的 `.artifact.json` 放入 `dist/`。
 
 ```powershell
 python -X utf8 tests/check.py

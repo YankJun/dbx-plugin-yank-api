@@ -1,6 +1,26 @@
 # YankAPI
 
-YankAPI 是一个面向 DBX 的 HTTP 接口请求调试插件，提供类似 Postman 的请求编辑、集合、环境和响应查看能力。
+YankAPI 是一款 DBX HTTP 接口调试插件。你可以在工作台里编辑请求、切换环境、查看响应，并将常用请求保存到集合。安装后无需另装 Go、Node.js 或 HTTP 代理。
+
+## 下载安装
+
+按 **运行 DBX 的主机** 选择安装包。使用 DBX Web 时，请看服务端或容器的系统和架构。即使从 Windows 浏览器访问 Linux 服务器，也应下载 Linux 包。
+
+| 系统 | 处理器架构 | v0.1.1 未签名开发包 |
+| --- | --- | --- |
+| Windows | x64 | [windows-x64.dbxp](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.1/com.yank.api-0.1.1-windows-x64.dbxp) |
+| Linux | x86_64 | [linux-x64.dbxp](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.1/com.yank.api-0.1.1-linux-x64.dbxp) |
+| Linux | ARM64（aarch64），glibc 2.34 及以上 | [linux-arm64.dbxp](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.1/com.yank.api-0.1.1-linux-arm64.dbxp) |
+| macOS | Intel | [darwin-x64.dbxp](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.1/com.yank.api-0.1.1-darwin-x64.dbxp) |
+| macOS | Apple 芯片 | [darwin-arm64.dbxp](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.1/com.yank.api-0.1.1-darwin-arm64.dbxp) |
+
+> **麒麟 V10 ARM64（glibc 2.28）** 无法直接运行上表中的 Linux ARM64 包。请按[静态构建说明](docs/README.md#麒麟-v10-静态构建)生成兼容包。
+
+1. 对照 [v0.1.1 校验清单](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.1/release-candidates.json)检查下载文件的 SHA-256。
+2. 在 DBX 插件中心临时开启“允许安装未签名开发包”，从本地安装 `.dbxp` 后关闭该选项。DBX Web 用户请先阅读[服务端安装步骤](docs/README.md#安装与验收)。
+3. 在工具栏或命令面板中选择“打开 YankAPI”，输入请求地址，点击“发送”。
+
+请求由 DBX 主机发出。保存的请求和环境变量会以明文写入插件数据目录，请仅在可信的单用户环境中使用。
 
 ## 功能
 
@@ -11,22 +31,22 @@ YankAPI 是一个面向 DBX 的 HTTP 接口请求调试插件，提供类似 Pos
 - 请求体和鉴权标签切换
 - cURL 导入与导出
 - 请求历史、环境变量和多标签工作台
-- Windows x64 和 Linux ARM64 原生 Sidecar
+- 状态码、响应头、JSON 格式化、耗时和响应大小
 
 ## 开发
 
-项目使用 DBX 官方 Go 插件模板创建。需要 Node.js 22+、Python 3、Go 1.22+ 和 `@dbx-app/plugin-cli`。
+项目采用 DBX 官方 Go 插件模板的目录结构。开发需要 Node.js 22+、Go 1.22+ 和 `@dbx-app/plugin-cli`，运行安装包测试还需要 Python 3。
 
 ```powershell
 dbx-plugin dev --port 5190
 dbx-plugin package .
 ```
 
-带原生 Sidecar 的插件需要在目标平台分别打包。详细的 DBX Web 部署、ARM64 构建和测试步骤见 [docs/README.md](docs/README.md)。
+本地打包只生成当前平台的原生后端和界面资源。详见[构建与测试指南](docs/README.md#重新构建)。
 
 ## 发布
 
-版本发布由 `.github/workflows/plugin-release.yml` 负责。创建语义化版本 Tag 并发布 GitHub Release 后，Workflow 会按 DBX 官方流程生成各平台未签名候选包、artifact metadata 和 `release-candidates.json`。
+发布 GitHub Release 后，[发布工作流](.github/workflows/plugin-release.yml)调用 DBX 官方工作流，分别构建五个平台的候选包。[v0.1.1 发布页](https://github.com/YankJun/dbx-plugin-yank-api/releases/tag/v0.1.1)提供五份 `.dbxp` 和一份汇总文件 `release-candidates.json`。
 
 `.dbxp` 文件只作为 GitHub Release 资产，不提交到 Git 历史。官方商店签名由 `t8y2/dbx-store` 维护者完成。
 
