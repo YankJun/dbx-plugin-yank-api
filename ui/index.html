@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YankAPI</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+  <button id="toggle" title="切换侧栏" data-icon="panel-left"></button>
+  <strong><b>Yank</b>API</strong>
+  <span class="grow"></span>
+  <button id="import" data-icon="import">导入 cURL</button>
+  <select id="env" aria-label="切换环境"></select>
+  <button id="manage" data-icon="sliders-horizontal" title="管理环境"></button>
+</header>
+<div id="layout">
+  <aside>
+    <nav id="sideNav"></nav>
+    <div class="row search"><input id="filter" type="search" placeholder="搜索名称或地址"><button id="add" title="新建集合" data-icon="folder-plus"></button></div>
+    <div id="list"></div>
+  </aside>
+  <main>
+    <div class="row strip"><div id="tabs" class="row"></div><button id="new" data-icon="plus" title="新建请求"></button></div>
+    <div class="row title"><input id="name" aria-label="请求名称" placeholder="请求名称" maxlength="100">
+      <button id="export" data-icon="square-terminal" title="导出 cURL"></button>
+      <button id="save" data-icon="save">保存</button>
+    </div>
+    <div class="row address">
+      <select id="method" aria-label="请求方法"></select>
+      <input id="url" aria-label="请求地址" spellcheck="false" placeholder="https:// 或 {{baseUrl}}/path">
+      <button class="primary" id="send"></button>
+    </div>
+    <nav id="editNav"></nav><div id="editor"></div>
+    <div id="divider"></div>
+    <div class="row result"><nav id="responseNav"></nav><span id="stats"></span><button id="copy" title="复制响应" data-icon="copy"></button></div>
+    <div id="response"></div>
+  </main>
+</div>
+<footer><span id="state">正在连接…</span><span class="grow"></span><span>请求来源 · DBX 主机</span></footer>
+<div id="overlay" hidden><section role="dialog" aria-modal="true"><h3></h3><div id="fields"></div><p id="warning"></p><div class="row actions"><button id="dismiss">取消</button><button id="confirm" class="primary">确定</button></div></section></div>
+<div id="toast" hidden></div>
+<script src="./icons.js"></script>
+<script src="./request.js"></script>
+<script src="./app.js"></script>
+</body></html>

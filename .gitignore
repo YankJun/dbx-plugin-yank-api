@@ -1,0 +1,7 @@
+.tools/
+.dbx-dev/
+dist/
+output/
+.playwright-cli/
+backend/dbx-plugin-yank-api*
+.github/*.local

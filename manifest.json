@@ -1,0 +1,39 @@
+{
+  "$schema": "https://raw.githubusercontent.com/t8y2/dbx/main/plugins/manifest.schema.json",
+  "manifest_version": 1,
+  "id": "com.yank.api",
+  "name": "YankAPI",
+  "version": "0.1.1",
+  "publisher": "yank",
+  "description": "HTTP 接口调试、请求集合与环境管理",
+  "source": "https://github.com/YankJun/dbx-plugin-yank-api",
+  "homepage": "https://github.com/YankJun/dbx-plugin-yank-api",
+  "license": "Apache-2.0",
+  "icon": "assets/plugin.svg",
+  "permissions": ["host.workbench"],
+  "engines": {"dbx": ">=0.5.68", "host_api": "1"},
+  "entrypoints": {
+    "backend": {"executable": "bin/dbx-plugin-yank-api"},
+    "ui": {"root": "ui", "entry": "ui/index.html"}
+  },
+  "contributions": [
+    {
+      "type": "workbench", "id": "com.yank.api.workbench",
+      "label": "YankAPI", "icon": "assets/plugin.svg"
+    },
+    {
+      "type": "command", "id": "com.yank.api.open", "label": "打开 YankAPI",
+      "action": {
+        "type": "open-workbench", "workbench": "com.yank.api.workbench",
+        "presentation": "tab", "reuse": "singleton", "instance_key": "yank-api"
+      }
+    },
+    {
+      "type": "menus", "id": "com.yank.api.menus",
+      "items": [
+        {"location": "commandPalette", "command": "com.yank.api.open", "group": "navigation", "order": 50},
+        {"location": "appToolbar", "command": "com.yank.api.open", "group": "navigation", "order": 50, "default_visible": true}
+      ]
+    }
+  ]
+}

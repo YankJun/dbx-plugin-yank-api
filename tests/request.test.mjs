@@ -1,0 +1,66 @@
+import {readFileSync} from 'node:fs'
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import vm from 'node:vm'
+
+const source = readFileSync(new URL('../ui/request.js',import.meta.url),'utf8')
+const {prepare,parseCurl,toCurl,fresh,queryRows,withQuery,openRequest,quickHeader} =
+  vm.runInNewContext(source+'\n;({prepare,parseCurl,toCurl,fresh,queryRows,withQuery,openRequest,quickHeader})',{URLSearchParams,btoa})
+
+test('地址和参数双向更新，保留重复键、空值和片段',()=>{
+  const url='{{base}}/search?q=a+b&q=%E4%B8%AD&empty=#part?x=1'
+  const rows=queryRows(url)
+  assert.deepEqual(Array.from(rows, row=>Array.from(row)),[['q','a b'],['q','中'],['empty','']])
+  rows[0][1]='a&b +#'
+  assert.equal(withQuery(url,rows),'{{base}}/search?q=a%26b+%2B%23&q=%E4%B8%AD&empty=#part?x=1')
+  assert.equal(withQuery(url,[]),'{{base}}/search#part?x=1')
+  assert.equal(queryRows('https://example.org/#part?a=b').length,0)
+})
+test('旧集合合并一次，变量按查询值编码，保存重开与 cURL 导出不重复',()=>{
+  const old={...fresh(),url:'{{host}}/p?a=0#foo',params:[['a','{{value}}'],['b','+']]}
+  const r=openRequest(old)
+  assert.equal(r.url,'{{host}}/p?a=0&a={{value}}&b=%2B#foo')
+  assert.equal(old.params.length,2)
+  const p=prepare(openRequest(r),{host:'http://localhost',value:'x&y=#'})
+  assert.equal(p.url,'http://localhost/p?a=0&a=x%26y%3D%23&b=%2B')
+  assert.equal(prepare(openRequest(parseCurl(toCurl(p))),{}).url,p.url)
+})
+test('常用头忽略大小写，同名时保留自定义值',()=>{
+  const rows=[['accept','application/xml']]
+  assert.equal(quickHeader(rows,'Accept','application/json'),0)
+  assert.equal(rows[0][1],'application/xml')
+  assert.equal(quickHeader(rows,'Content-Type','application/json'),1)
+  assert.equal(quickHeader(rows,'Content-Type','application/json'),1)
+  assert.equal(rows.length,2)
+  assert.equal(rows[1][1],'application/json')
+})
+
+test('环境、重复参数和表单编码',()=>{
+  const r={...fresh(),url:'{{base}}/p?a=0#f',params:[['a','1'],['a','{{v}}']],type:'表单',form:[['q','a b']]}
+  const p=prepare(r,{base:'http://localhost',v:'&'})
+  assert.equal(p.url,'http://localhost/p?a=0&a=1&a=%26')
+  assert.equal(p.body,'q=a+b')
+  assert.throws(()=>prepare(r,{}),/缺少环境变量/)
+})
+test('Basic、Bearer 和重复鉴权',()=>{
+  const r={...fresh(),url:'https://example.com',auth:'Basic',user:'A',secret:'{{pass}}'}
+  assert.equal(prepare(r,{pass:'密'}).headers[0][1],'Basic '+Buffer.from('A:密').toString('base64'))
+  r.auth='Bearer'
+  assert.equal(prepare(r,{pass:'abc'}).headers[0][1],'Bearer abc')
+  r.headers=[['Authorization','abc']]
+  assert.throws(()=>prepare(r,{}),/重复/)
+})
+test('多行 cURL 的引号及 JSON 往返',()=>{
+  const r=parseCurl("curl 'http://localhost/path' \\\n -H 'Content-Type: application/json' --data-raw '{\"q\":\"a b\"}'")
+  assert.equal(r.method,'POST')
+  assert.equal(r.type,'JSON')
+  r.body="it's a test"
+  const imported=parseCurl(toCurl(prepare(r,{})))
+  assert.equal(imported.body,r.body)
+  assert.equal(imported.url,r.url)
+})
+test('拒绝文件输入和无法解析的命令',()=>{
+  assert.throws(()=>parseCurl("curl -d @abc http://localhost"),/文件/)
+  assert.throws(()=>parseCurl("curl 'http://localhost"),/引号/)
+  assert.throws(()=>parseCurl("curl --bad-option x"),/选项/)
+})

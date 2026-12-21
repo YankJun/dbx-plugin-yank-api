@@ -1,0 +1,18 @@
+{
+  "name": "YankAPI",
+  "description": "HTTP 接口调试、请求集合与环境管理，支持 cURL 导入导出。",
+  "icon": "assets/plugin.svg",
+  "tags": ["http", "api", "dbx-plugin"],
+  "permissions": ["host.workbench"],
+  "source": "https://github.com/YankJun/dbx-plugin-yank-api",
+  "homepage": "https://github.com/YankJun/dbx-plugin-yank-api",
+  "license": "Apache-2.0",
+  "releaseNotes": "首个公开候选版本，提供 HTTP 请求调试、集合、环境、cURL 导入导出和 ARM64 支持。",
+  "localizations": {
+    "zh-CN": {
+      "name": "YankAPI",
+      "description": "HTTP 接口调试、请求集合与环境管理，支持 cURL 导入导出。",
+      "releaseNotes": "首个公开候选版本，提供 HTTP 请求调试、集合、环境、cURL 导入导出和 ARM64 支持。"
+    }
+  }
+}
