@@ -17,8 +17,13 @@
 </header>
 <div id="layout">
   <aside>
+    <div class="row projects">
+      <select id="project" aria-label="切换项目"></select>
+      <button id="editProject" title="项目设置" data-icon="pencil"></button>
+      <button id="newProject" title="新建项目" data-icon="plus"></button>
+    </div>
     <nav id="sideNav"></nav>
-    <div class="row search"><input id="filter" type="search" placeholder="搜索名称或地址"><button id="add" title="新建集合" data-icon="folder-plus"></button></div>
+    <div class="row search"><input id="filter" type="search" placeholder="搜索目录、请求或地址"><button id="add" title="新建目录" data-icon="folder-plus"></button></div>
     <div id="list"></div>
   </aside>
   <main>

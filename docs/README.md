@@ -1,4 +1,4 @@
-# YankAPI 0.1.2
+# YankAPI 0.1.3
 
 插件 ID 为 `com.yank.api`，发布者为 `yank`。DBX 工作台负责编辑和显示，运行在 DBX 主机上的 Go 进程负责发送请求。安装后无需另外部署 HTTP 代理或安装 Go、Node.js。
 
@@ -10,17 +10,25 @@
 | --- | --- | --- |
 | Windows x64 | `windows-x64` | 适用于 x64 版 DBX |
 | Linux x86_64 | `linux-x64` | 在服务端确认架构 |
-| Linux aarch64 | `linux-arm64` | v0.1.2 关闭 CGO。麒麟 V10 用户可参阅[静态构建说明](#麒麟-v10-静态构建) |
+| Linux aarch64 | `linux-arm64` | v0.1.3 关闭 CGO。麒麟 V10 用户可参阅[静态构建说明](#麒麟-v10-静态构建) |
 | macOS Intel | `darwin-x64` | 适用于 Intel 版 DBX |
 | macOS Apple 芯片 | `darwin-arm64` | 适用于原生 ARM64 版 DBX |
 
-1. 用 Windows 的 `Get-FileHash`、Linux 的 `sha256sum` 或 macOS 的 `shasum -a 256` 计算安装包摘要。GitHub 发布包请对照 [release-candidates.json](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.2/release-candidates.json) 中相应目标的 `sha256`，本地构建包请对照同次构建的 `.artifact.json`。原生进程使用 DBX 运行账户权限，请确认来源可信。
+1. 用 Windows 的 `Get-FileHash`、Linux 的 `sha256sum` 或 macOS 的 `shasum -a 256` 计算安装包摘要。GitHub 发布包请对照 [release-candidates.json](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.3/release-candidates.json) 中相应目标的 `sha256`，本地构建包请对照同次构建的 `.artifact.json`。原生进程使用 DBX 运行账户权限，请确认来源可信。
 2. Web 0.6.60 服务默认拒绝未签名包。如需部署此开发包，管理员须在 DBX Web 服务或容器启动环境中设置 `DBX_ALLOW_UNSIGNED_PLUGINS=1`，重启使其生效。安装期间请限制服务访问，安装后恢复原设置并重启。桌面版不需要此服务端设置。
 3. 在 DBX 插件中心允许安装未签名开发包，从本地安装对应平台的文件，然后关闭该选项。用工具栏或命令面板中的“打开 YankAPI”进入工作台。
 4. 建立一个环境并添加 `baseUrl`，填入从 DBX 主机能访问的测试服务地址。在地址框输入 `{{baseUrl}}/health`，按实际健康检查路径调整，点击发送，检查状态码、耗时、正文和响应头。请求从 DBX 进程所在主机或容器发出，Web 上的 localhost 指向服务器或容器自身。
 5. 保存请求后重开插件，确认集合、环境和历史仍在。分别检查 HTTP、使用受信任证书的 HTTPS 和可取消的慢请求。若出现权限错误，确认 DBX 运行账户有数据目录写权限，安装目录允许执行文件。容器需要持久化 DBX 数据目录。
 
 五个平台均已完成 GitHub Actions 构建。Windows x64 已通过本地请求测试，另行静态构建的 Linux ARM64 后端已在 QEMU 中通过初始化握手。麒麟 V10 实机、Linux x64 和两种 macOS 环境尚未完成安装验收。
+
+## 项目和草稿
+
+- 升级后，已有集合成为“默认项目”的一级目录，原环境选择随之保留。左侧项目选择器旁的加号用于新建项目，铅笔用于改名和设置环境。
+- 在侧栏新建一级目录，悬停在一级目录上可新建子目录。两层目录都能存放请求。在“保存请求”中更改项目或目录即可移动接口。
+- 每个项目可绑定一个环境。顶部环境选择器仅切换当前项目的绑定，选“无环境”即可解绑。同一环境如被多个项目共用，修改其变量会影响所有绑定项目。项目环境的同名变量优先于导入目录的默认值。
+- 每个项目单独显示标签页和最近 100 条历史摘要。关闭工作台后重新打开，会恢复请求草稿和活动标签。主动关闭标签并确认放弃后，草稿不再恢复。点击“保存”才会更新目录中的收藏。
+- **草稿包含明文密码、Token、请求头和请求体。** 请仅在可信的单用户环境中使用。请留意底部缓存状态，整个工作区上限为 4 MiB，写入失败时修改可能无法恢复。
 
 ## 导入接口
 
@@ -29,7 +37,7 @@
 | 来源 | 转换方式 |
 | --- | --- |
 | OpenAPI 3、Swagger 2 规范文档 | 支持 JSON 和 YAML。按文档标题与首个标签分组，读取路径、查询参数、请求头和请求体。优先使用示例值，缺少正文示例时按模型生成可编辑的样例。 |
-| Postman Collection v2.0、v2.1 | 导入集合 JSON，按文件夹路径拆成集合，保留启用的参数、常见鉴权、原始正文和 URL 编码表单。 |
+| Postman Collection v2.0、v2.1 | 导入集合 JSON，集合名作为一级目录，文件夹路径作为二级目录名，更深的路径用斜杠连接，保留启用的参数、常见鉴权、原始正文和 URL 编码表单。 |
 | Postman 环境 | 选择导出的环境 JSON，导入后从顶部环境列表切换。当前环境的同名变量优先于集合默认值。 |
 | cURL | 粘贴命令后打开一个待编辑的请求标签页。 |
 
@@ -45,7 +53,7 @@
 - 请求体用标签切换无、JSON、文本或 URL 编码表单。鉴权用标签切换无、Bearer 或 Basic。
 - 默认超时 30 秒，可调整至 1 到 300 秒。仅自动跟随同源重定向。响应保留前 1 MiB，非 UTF-8 内容显示为 Base64。检查大整数等精确值请看原文。
 - cURL 支持常见的引号、换行、方法、头、数据和鉴权选项。导入不会执行命令，不支持本地文件上传。导出会展开变量，复制前请检查凭证。导出内容不包含超时与重定向策略。
-- `DBX_PLUGIN_DATA_DIR/workspace.json` 存放集合、环境和最近 100 条历史摘要，文件上限 4 MiB。不同主机各自保存。仅适用于可信单用户环境。请求和变量明文保存，历史摘要包含名称及去除查询串的路径，不保留响应。点击历史会打开当前已保存的请求或根据摘要新建请求。敏感信息不宜放在名称或路径中。
+- `DBX_PLUGIN_DATA_DIR/workspace.json` 存放项目、目录、环境、草稿和各项目最近 100 条历史摘要，文件上限 4 MiB。不同主机各自保存。仅适用于可信单用户环境。请求和变量明文保存，历史摘要包含名称及去除查询串的路径，不保留响应。点击历史会打开当前已保存的请求或根据摘要新建请求。敏感信息不宜放在名称或路径中。
 - 开发宿主未提供数据目录时，使用 `.dbx-dev/plugin-data/com.yank.api`。开发日志可能包含完整请求，仅使用测试数据。
 
 ## 重新构建
@@ -74,7 +82,7 @@ GitHub 的 v0.1.1 Linux ARM64 后端依赖 `GLIBC_2.34`，无法在 glibc 2.28 �
 
 ```sh
 CGO_ENABLED=0 GOARM64=v8.0 dbx-plugin package .
-unzip -p dist/com.yank.api-0.1.2-linux-arm64.dbxp bin/linux-arm64/dbx-plugin-yank-api > dist/yankapi-arm64
+unzip -p dist/com.yank.api-0.1.3-linux-arm64.dbxp bin/linux-arm64/dbx-plugin-yank-api > dist/yankapi-arm64
 readelf -lW dist/yankapi-arm64
 readelf -V dist/yankapi-arm64
 ```

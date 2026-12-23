@@ -60,6 +60,17 @@ function parseDocument(text) {
   return plan
 }
 
+function importFolders(plan,projectId,rootName,id) {
+  const root={id:id(),projectId,name:rootName,items:[]}
+  const result=[root]
+  for (const group of plan.groups) {
+    if (group.name===plan.rootName) root.items=group.items
+    else result.push({id:id(),projectId,parentId:root.id,
+      name:group.name.slice(plan.rootName.length+3),items:group.items})
+  }
+  return result
+}
+
 function importValue(v) {
   return v==null?'':typeof v==='object'?JSON.stringify(v):String(v)
 }
@@ -71,7 +82,8 @@ function postmanRows(rows) {
 }
 
 function importPostman(doc,plan,add) {
-  const title=String(doc.info.name||'Postman')
+  const title=String(doc.info.name||'').trim()||'Postman'
+  plan.rootName=title
   plan.format='Postman Collection'
   plan.name=title+' · 变量'
   plan.variables=postmanRows(doc.variable)
@@ -110,7 +122,7 @@ function importPostman(doc,plan,add) {
     if (folder.event?.length) warn('已忽略 Postman 脚本')
     for (const item of folder.item) {
       if (Array.isArray(item?.item)) {
-        visit(item,path+' / '+(item.name||'未命名'),item.auth||inherited)
+        visit(item,path+' / '+(String(item.name||'').trim()||'未命名'),item.auth||inherited)
         continue
       }
       if (!item?.request) {warn('已跳过无请求的条目');continue}
@@ -142,7 +154,8 @@ function importPostman(doc,plan,add) {
 function importSpec(doc,plan,add) {
   const v3=!!doc.openapi
   plan.format=v3?'OpenAPI '+doc.openapi:'Swagger 2.0'
-  const title=String(doc.info?.title||plan.format)
+  const title=String(doc.info?.title||'').trim()||plan.format
+  plan.rootName=title
   plan.name=title+' · 变量'
   const warn=msg=>plan.warnings.add(msg)
   let budget=150000
@@ -274,7 +287,8 @@ function importSpec(doc,plan,add) {
       if (mime) body(r,mime,example(content[mime])??sample(content[mime].schema))
       security(r,op,query)
       if (query.length) r.url=openRequest({...r,params:query}).url
-      add(op.tags?.[0]?title+' / '+op.tags[0]:title,r)
+      const tag=String(op.tags?.[0]||'').trim()
+      add(tag?title+' / '+tag:title,r)
     }
   }
 }

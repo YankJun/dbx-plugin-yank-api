@@ -86,35 +86,53 @@ function table(rows, changed, key='参数名') {
 const uid = () => Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
 const clone = obj => JSON.parse(JSON.stringify(obj))
 const data = {groups:[{name:'我的集合',id:'default',items:[]}],envs:[],selected:'',history:[]}
+initProjects(data,[])
 const tabs = []
+const lastTab=new Map()
+const project=()=>data.projects.find(p=>p.id===tab?.projectId)||data.projects[0]
+const folders=()=>data.groups.filter(g=>g.projectId===project().id)
 const folded = new Set()
 let tab,revision,sidebar='集合',saving=Promise.resolve()
+let queued=false
 const invoke = (method, params={},timeoutMs=15000) => window.dbxPlugin.invoke(method,params,{timeoutMs})
+function workspaceData() {
+  return {...data,session:tabSession(tabs,tab)}
+}
 function persist() {
+  // 立即提交修改。上次写入期间只排队一次，在执行时读取最新的标签内容。
+  if (queued) return
+  queued=true
   $('state').textContent = '正在保存…'
   saving = saving.then(async()=>{
+    queued=false
     if (!revision) throw Error('本地数据不可用，请重新打开插件')
-    revision = await invoke('workspace/save',{data:clone(data),revision})
-    $('state').textContent = '已保存至本地'
+    revision = await invoke('workspace/save',{data:clone(workspaceData()),revision})
+    if (!queued) $('state').textContent = tabs.some(t=>t.dirty)?'草稿已缓存':'已保存至本地'
   }).catch(e=>{ $('state').textContent = '未保存 · '+e.message; toast(e) })
 }
-function openTab(r=fresh(),dirty=false) {
+function cacheDraft() {
+  if (revision) persist()
+}
+function openTab(r=fresh(),dirty=false,folder=groupOf(r.id),projectId=project().id) {
   let t = r.id && tabs.find(t=>t.r.id===r.id)
   if (!t) {
-    t={r:openRequest(clone(r)),edit:'参数',view:'响应体',dirty}
+    t={r:openRequest(clone(r)),edit:'参数',view:'响应体',dirty,projectId:folder?.projectId||projectId,folderId:folder?.id}
     tabs.push(t)
   }
   tab=t
   document.body.classList.remove('open')
   render()
+  cacheDraft()
 }
 function closeTab(t) {
   if (t.token) return toast('请先取消正在发送的请求')
   const close = () => {
     tabs.splice(tabs.indexOf(t),1)
-    if (tab===t) tab=tabs.at(-1)
+    const id=t.projectId
+    if (tab===t) tab=tabs.findLast(other=>other.projectId===id)
     if (tab) render()
-    else openTab()
+    else openTab(fresh(),false,null,id)
+    persist()
   }
   if (t.dirty) dialog('放弃未保存的修改？',[],close,t.r.name,'放弃')
   else close()
@@ -122,12 +140,14 @@ function closeTab(t) {
 function change() {
   tab.dirty=true
   renderTabs()
+  cacheDraft()
 }
 function renderTabs() {
   $('tabs').replaceChildren()
   for (const t of tabs) {
+    if (t.projectId!==project().id) continue
     const row=el('div','row tab'+(t===tab?' active':''))
-    const b=button('',t.r.url,()=>{tab=t;render()})
+    const b=button('',t.r.url,()=>{tab=t;render();cacheDraft()})
     b.append(el('small',t.r.method,t.r.method),el('span','',(t.r.name||'未命名')+(t.dirty?' *':'')))
     row.append(b,button('x','关闭',()=>closeTab(t)))
     $('tabs').append(row)
@@ -153,7 +173,7 @@ function tags(items,selected,select) {
 function edit() {
   const r=tab.r, box=$('editor')
   const redraw=()=>{change();edit()}
-  nav('editNav',['参数','请求头','请求体','鉴权','设置'],tab.edit,x=>{tab.edit=x;edit()})
+  nav('editNav',['参数','请求头','请求体','鉴权','设置'],tab.edit,x=>{tab.edit=x;edit();cacheDraft()})
   box.replaceChildren()
   if (tab.edit==='参数') {
     const rows=queryRows(r.url)
@@ -214,7 +234,7 @@ function edit() {
 }
 function response() {
   const {result:r,error,token,view}=tab
-  nav('responseNav',['响应体','原文','响应头'],view,x=>{tab.view=x;response()})
+  nav('responseNav',['响应体','原文','响应头'],view,x=>{tab.view=x;response();cacheDraft()})
   $('send').innerHTML=icons[token?'square':'send']
   $('send').append(token?'取消':'发送')
   $('send').classList.toggle('stop',!!token)
@@ -237,9 +257,8 @@ function response() {
   box.replaceChildren(el('pre','',text))
 }
 function prepared() {
-  const env=data.envs.find(e=>e.id===data.selected)
-  const defaults=data.envs.find(e=>e.id===groupOf(tab.r.id)?.defaultsId)
-  return prepare(tab.r,Object.fromEntries([...pairs(defaults?.rows||[]),...pairs(env?.rows||[])]))
+  const folder=folders().find(g=>g.id===tab.folderId)
+  return prepare(tab.r,projectVariables(data.envs,project(),folder))
 }
 async function send() {
   const t=tab
@@ -248,6 +267,7 @@ async function send() {
   try { p=prepared() } catch(e) {return toast(e)}
   if (!Number.isInteger(p.timeout)||p.timeout<1||p.timeout>300) return toast('超时应为 1 到 300 秒的整数')
   const snapshot=clone(t.r)
+  const projectId=t.projectId
   t.token=uid()
   t.error=''
   t.result=null
@@ -261,19 +281,73 @@ async function send() {
   }
   const {name,method,id}=snapshot
   const url=snapshot.url.split(/[?#]/)[0].replace(/\/\/[^/]*@/,'//')
-  data.history.unshift({name,method,id,url,status:t.result?.status||'失败',time:new Date().toLocaleString()})
-  data.history.length=Math.min(100,data.history.length)
+  data.history.unshift({name,method,id,url,projectId,status:t.result?.status||'失败',time:new Date().toLocaleString()})
+  let count=0
+  data.history=data.history.filter(h=>h.projectId!==projectId || ++count<=100)
   persist()
   list()
 }
 
 function groupOf(id) {
-  return data.groups.find(g=>g.items.some(x=>x.id===id))
+  return id && data.groups.find(g=>g.items.some(x=>x.id===id))
+}
+function switchProject(id) {
+  if (id===tab.projectId) return
+  lastTab.set(tab.projectId,tab)
+  const last=lastTab.get(id)
+  const target=tabs.includes(last)&&last.projectId===id?last:tabs.findLast(t=>t.projectId===id)
+  $('filter').value=''
+  sidebar='集合'
+  if (!target) return openTab(fresh(),false,null,id)
+  tab=target
+  render()
+  cacheDraft()
+}
+function labeled(title,control) {
+  const label=el('label','',title)
+  label.append(control)
+  return label
+}
+function projectDialog(current) {
+  const name=input(current?.name||'','项目名称',()=>{})
+  const env=options(el('select'),[['','不绑定'],...data.envs.map(e=>[e.id,e.name])],current?.envId||'',()=>{})
+  const fields=[labeled('项目名称',name),labeled('项目环境',env)]
+  if (current && data.projects.length>1) fields.push(button('trash-2','删除项目',()=>{
+    const opened=tabs.filter(t=>t.projectId===current.id)
+    if (folders().some(g=>g.items.length) || opened.some(t=>t.dirty||t.token)) return toast('请先移走项目中的请求并关闭草稿')
+    if (data.history.some(h=>h.projectId===current.id)) return toast('请先清空此项目的历史记录')
+    dialog('删除项目及空目录？',[],()=>{
+      data.groups=data.groups.filter(g=>g.projectId!==current.id)
+      for (const t of opened) tabs.splice(tabs.indexOf(t),1)
+      const next=data.projects.find(p=>p!==current)
+      data.projects=data.projects.filter(p=>p!==current)
+      switchProject(next.id)
+      lastTab.delete(current.id)
+    },current.name,'删除')
+  },'删除项目'))
+  dialog(current?'项目设置':'新建项目',fields,()=>{
+    const value=name.value.trim()
+    if (!value || data.projects.some(p=>p!==current&&p.name===value)) throw Error('请输入不重复的项目名')
+    if (current) {
+      current.name=value
+      current.envId=env.value
+      render()
+      persist()
+    } else {
+      const id=uid()
+      data.projects.push({id,name:value,envId:env.value})
+      data.groups.push({id:uid(),projectId:id,name:'默认目录',items:[]})
+      switchProject(id)
+    }
+  })
+  name.focus()
 }
 function removeItem(group,item) {
-  if (!item && group.items.length) return toast('请先移走集合中的请求')
-  if (!item && data.groups.length===1) return toast('至少需要一个集合')
-  dialog(item?'删除请求？':'删除集合？',[],()=>{
+  if (!item && group.items.length) return toast('请先移走目录中的请求')
+  if (!item && folders().some(g=>g.parentId===group.id)) return toast('请先移走子目录')
+  if (!item && tabs.some(t=>t.folderId===group.id)) return toast('请先关闭或移走此目录下的标签')
+  if (!item && folders().length===1) return toast('项目至少需要一个目录')
+  dialog(item?'删除请求？':'删除目录？',[],()=>{
     if (item) {
       group.items=group.items.filter(x=>x!==item)
       const t=tabs.find(t=>t.r.id===item.id)
@@ -283,13 +357,21 @@ function removeItem(group,item) {
     render()
   },(item||group).name,'删除')
 }
-function groupDialog(group) {
-  const name=input(group?.name||'','集合名称',()=>{})
-  dialog(group?'重命名集合':'新建集合',[name],()=>{
+function groupDialog(group,parentId=group?.parentId||'') {
+  const name=input(group?.name||'','目录名称',()=>{})
+  const dirs=folders()
+  const roots=dirs.filter(g=>!g.parentId && g!==group)
+  const parent=options(el('select'),[['','一级目录'],...roots.map(g=>[g.id,g.name])],parentId,()=>{})
+  parent.disabled=!!group && dirs.some(g=>g.parentId===group.id)
+  dialog(group?'编辑目录':parentId?'新建子目录':'新建目录',[name,labeled('上级目录',parent)],()=>{
     const value=name.value.trim()
-    if (!value || data.groups.some(g=>g!==group&&g.name===value)) throw Error('请输入不重复的集合名')
-    if (group) group.name=value
-    else data.groups.push({name:value,id:uid(),items:[]})
+    validateFolder(dirs,group,value,parent.value)
+    const dest=group||{id:uid(),projectId:project().id,items:[]}
+    dest.name=value
+    dest.parentId=parent.value
+    if (!group) data.groups.push(dest)
+    folded.delete(parent.value)
+    $('filter').value=''
     persist()
     list()
   })
@@ -297,16 +379,20 @@ function groupDialog(group) {
 function list() {
   const box=$('list'),history=sidebar==='历史'
   nav('sideNav',['集合','历史'],sidebar,v=>{sidebar=v;list()})
-  $('add').title=history?'清空历史':'新建集合'
+  $('add').title=history?'清空历史':'新建目录'
   $('add').innerHTML=icons[history?'trash-2':'folder-plus']
-  $('add').onclick=()=>history ? dialog('清空历史记录？',[],()=>{data.history=[];persist();list()},'','清空') : groupDialog()
+  $('add').onclick=()=>history ? dialog('清空当前项目的历史记录？',[],()=>{
+    data.history=data.history.filter(h=>h.projectId!==project().id)
+    persist()
+    list()
+  },project().name,'清空') : groupDialog()
   const term=$('filter').value.toLowerCase()
   const matches=r=>(r.name+' '+r.url).toLowerCase().includes(term)
   box.replaceChildren()
   function entry(r,g) {
-    const row=el('div','row item'+(g?' child':'')+(g&&r.id===tab.r.id?' active':''))
+    const row=el('div','row item'+(g?.parentId?' nested':g?' child':'')+(g&&r.id===tab.r.id?' active':''))
     const b=button('',r.url,()=>{
-      const saved=groupOf(r.id)?.items.find(x=>x.id===r.id)
+      const saved=g?r:folders().find(g=>g.items.some(x=>x.id===r.id))?.items.find(x=>x.id===r.id)
       openTab(saved||{...fresh(),name:r.name,url:r.url,method:r.method})
     })
     b.append(el('small',r.method,r.method),el('span','',g?r.name:r.status+' · '+r.url))
@@ -315,42 +401,70 @@ function list() {
     if (g) row.append(button('trash-2','删除请求',()=>removeItem(g,r)))
     box.append(row)
   }
-  if (history) data.history.filter(matches).forEach(r=>entry(r))
-  else for (const g of data.groups) {
-    const items=g.name.toLowerCase().includes(term)?g.items:g.items.filter(matches)
-    if (term && !items.length && !g.name.toLowerCase().includes(term)) continue
+  function folderRow(g,items,count) {
     const closed=folded.has(g.id)&&!term
-    const row=el('div','row item')
+    const row=el('div','row item'+(g.parentId?' child':''))
     const b=button(closed?'folder':'folder-open',g.name,()=>{
       if (closed) folded.delete(g.id)
       else folded.add(g.id)
       list()
     })
-    b.append(el('span','',g.name+'  ('+items.length+')'))
-    row.append(b,button('pencil','重命名集合',()=>groupDialog(g)),button('trash-2','删除集合',()=>removeItem(g)))
+    b.append(el('span','',g.name+'  ('+count+')'))
+    row.append(b,button('plus','在此目录新建请求',()=>openTab(fresh(),false,g)))
+    if (!g.parentId) row.append(button('folder-plus','新建子目录',()=>groupDialog(null,g.id)))
+    row.append(button('pencil','编辑目录',()=>groupDialog(g)),button('trash-2','删除目录',()=>removeItem(g)))
     box.append(row)
     if (!closed) items.forEach(x=>entry(x,g))
+    return !closed
+  }
+  if (history) data.history.filter(h=>h.projectId===project().id && matches(h)).forEach(r=>entry(r))
+  else for (const {root,children} of folderTree(folders())) {
+    const full=root.name.toLowerCase().includes(term)
+    const items=full?root.items:root.items.filter(matches)
+    const visible=[]
+    let count=items.length
+    for (const child of children) {
+      const all=full||child.name.toLowerCase().includes(term)
+      const rows=all?child.items:child.items.filter(matches)
+      if (all||rows.length) visible.push([child,rows])
+      count+=rows.length
+    }
+    if (!full && !count && !visible.length) continue
+    if (folderRow(root,items,count)) for (const [child,rows] of visible) folderRow(child,rows,rows.length)
   }
   if (!box.childElementCount) box.append(el('div','empty',term?'没有匹配项':'暂无记录'))
 }
 function save() {
   const r=tab.r,old=groupOf(r.id)
   const name=input(r.name,'请求名称',()=>{})
-  const group=options(el('select'),data.groups.map(g=>[g.id,g.name]),old?.id||data.groups[0].id,()=>{})
-  dialog('保存请求',[name,group],()=>{
+  const group=el('select')
+  function showFolders(id) {
+    const dirs=data.groups.filter(g=>g.projectId===id)
+    const paths=folderTree(dirs).flatMap(({root,children})=>[
+      [root.id,root.name],...children.map(g=>[g.id,root.name+' / '+g.name])
+    ])
+    options(group,paths,dirs.find(g=>g.id===tab.folderId)?.id||paths[0][0],()=>{})
+  }
+  const target=options(el('select'),data.projects.map(p=>[p.id,p.name]),tab.projectId,showFolders)
+  showFolders(tab.projectId)
+  dialog('保存请求',[name,labeled('所属项目',target),labeled('接口目录',group)],()=>{
     if (!name.value.trim()) throw Error('请输入请求名称')
-    const dest=data.groups.find(g=>g.id===group.value)
+    const dest=data.groups.find(g=>g.id===group.value&&g.projectId===target.value)
+    if (tab.token && dest.projectId!==tab.projectId) throw Error('请先取消正在发送的请求')
+    tab.projectId=dest.projectId
+    tab.folderId=dest.id
     r.name=name.value.trim()
     r.id ||= uid()
     if (old) old.items=old.items.filter(i=>i.id!==r.id)
     dest.items.push(clone(r))
     folded.delete(dest.id)
+    folded.delete(dest.parentId)
     sidebar='集合'
     $('filter').value=''
     tab.dirty=false
     persist()
     render()
-  },'请求内容及凭证将以明文保存在 DBX 主机上。','保存')
+  },'请求和凭证会明文保存。移动到其他项目后将使用目标项目的环境。','保存')
 }
 function editEnv(id) {
   const env=clone(data.envs.find(e=>e.id===id)||{name:'',rows:[]})
@@ -360,6 +474,8 @@ function editEnv(id) {
   if (id) fields.push(button('trash-2','删除环境',()=>dialog('删除环境？',[],()=>{
     data.envs=data.envs.filter(e=>e.id!==id)
     if (data.selected===id) data.selected=''
+    for (const p of data.projects) if (p.envId===id) p.envId=''
+    for (const g of data.groups) if (g.defaultsId===id) delete g.defaultsId
     persist()
     render()
   },env.name,'删除'),'删除环境'))
@@ -370,13 +486,15 @@ function editEnv(id) {
     if (new Set(env.rows.map(([k])=>k)).size!==env.rows.length) throw Error('变量名重复')
     if (id) Object.assign(data.envs.find(e=>e.id===id),env)
     else {env.id=uid();data.envs.push(env)}
-    data.selected=env.id
+    project().envId=env.id
     persist()
     render()
-  },'变量值将以明文保存在 DBX 主机上。','保存并启用')
+  },'变量值以明文保存在 DBX 主机上。修改会影响所有绑定此环境的项目。','保存并启用')
 }
 function render() {
-  options($('env'),[['','无环境'],...data.envs.map(e=>[e.id,e.name])],data.selected,v=>{data.selected=v;persist()})
+  options($('project'),data.projects.map(p=>[p.id,p.name]),project().id,switchProject)
+  options($('env'),[['','无环境'],...data.envs.map(e=>[e.id,e.name])],project().envId,v=>{project().envId=v;persist()})
+  $('env').title=project().name+' · 项目环境'
   $('name').value=tab.r.name
   $('url').value=tab.r.url
   options($('method'),methods,tab.r.method,v=>{tab.r.method=v;$('method').className=v;change()})
@@ -391,7 +509,9 @@ document.querySelectorAll('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterb
 $('toggle').onclick=()=>document.body.classList.toggle(innerWidth<=760?'open':'closed')
 $('dismiss').onclick=()=>$('overlay').hidden=true
 $('new').onclick=()=>openTab()
-$('manage').onclick=()=>editEnv(data.selected)
+$('newProject').onclick=()=>projectDialog()
+$('editProject').onclick=()=>projectDialog(project())
+$('manage').onclick=()=>editEnv(project().envId)
 $('save').onclick=save
 $('send').onclick=send
 $('filter').oninput=list
@@ -402,7 +522,7 @@ $('url').oninput=()=>{
   change()
 }
 function previewImport(plan) {
-  const groups=new Set(data.groups.map(g=>g.name))
+  const groups=new Set(folders().filter(g=>!g.parentId).map(g=>g.name))
   const envs=new Set(data.envs.map(e=>e.name))
   function unique(name,names) {
     let result=name,i=2
@@ -414,12 +534,14 @@ function previewImport(plan) {
   const env=plan.variables.length?{id:uid(),name:unique(plan.name,envs),rows:plan.variables}:null
   const list=el('div','import-list')
   if (env) list.append(el('div','', '环境 · '+env.name))
+  const first=plan.groups[0]?.items[0]
+  if (first) plan.groups=importFolders(plan,project().id,unique(plan.rootName,groups),uid)
   for (const g of plan.groups) {
-    g.name=unique(g.name,groups)
-    g.id=uid()
     if (env) g.defaultsId=env.id
+    if (!g.items.length) continue
     const details=el('details')
-    details.append(el('summary','',g.name+' ('+g.items.length+')'))
+    const path=g.parentId?plan.groups[0].name+' / '+g.name:g.name
+    details.append(el('summary','',path+' ('+g.items.length+')'))
     for (const r of g.items) {
       r.id=uid()
       details.append(el('div','',r.method+'  '+r.name))
@@ -428,10 +550,10 @@ function previewImport(plan) {
   }
   fields.push(list)
   for (const msg of plan.warnings) fields.push(el('div','bad',msg))
-  dialog('确认导入',fields,()=>{
+  dialog('导入到 '+project().name,fields,()=>{
     if (!revision) throw Error('工作区不可用，无法导入')
     const work=async()=>{
-      const next={...data,groups:data.groups.concat(plan.groups),envs:env?data.envs.concat(env):data.envs}
+      const next={...workspaceData(),groups:data.groups.concat(plan.groups),envs:env?data.envs.concat(env):data.envs}
       if (new TextEncoder().encode(JSON.stringify(next)).length>4*1024*1024) throw Error('导入后工作区超过 4 MiB，请拆分或清理后重试')
       revision=await invoke('workspace/save',{data:next,revision})
       data.groups.push(...plan.groups)
@@ -439,7 +561,7 @@ function previewImport(plan) {
       sidebar='集合'
       $('filter').value=''
       $('overlay').hidden=true
-      if (plan.count) openTab(plan.groups[0].items[0])
+      if (first) openTab(first)
       else render()
       toast(plan.count?'已导入 '+plan.count+' 个请求':'已导入环境 '+env.name)
     }
@@ -495,14 +617,25 @@ document.addEventListener('keydown',e=>{
   if (e.key==='Enter' && (e.target===$('url')||e.ctrlKey) && !tab.token) send()
 })
 async function start(){
+  document.body.inert=true
   openTab()
   try {
     await window.dbxPlugin.ready
     const result=await invoke('workspace/load')
-    if (result.data) Object.assign(data,result.data)
+    const {session,...workspace}=result.data||{}
+    if (!workspace.projects) data.projects=[]
+    Object.assign(data,workspace)
+    const restored=restoreSession(session,data.groups)
+    if (restored.current) {
+      tabs.splice(0,tabs.length,...restored.tabs)
+      tab=restored.current
+    }
+    initProjects(data,tabs)
     revision=result.revision
-    $('state').textContent='本地工作区'
+    $('state').textContent=tabs.some(t=>t.dirty)?'草稿已恢复':'本地工作区'
+    $('state').title='请求草稿和凭证会自动以明文保存在 DBX 主机上'
     render()
   } catch(e) { $('state').textContent='工作区不可用 · '+e.message }
+  finally { document.body.inert=false }
 }
 start()

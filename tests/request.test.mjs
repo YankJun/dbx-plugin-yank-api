@@ -4,8 +4,47 @@ import assert from 'node:assert/strict'
 import vm from 'node:vm'
 
 const source = readFileSync(new URL('../ui/request.js',import.meta.url),'utf8')
-const {prepare,parseCurl,toCurl,fresh,queryRows,withQuery,openRequest,quickHeader} =
-  vm.runInNewContext(source+'\n;({prepare,parseCurl,toCurl,fresh,queryRows,withQuery,openRequest,quickHeader})',{URLSearchParams,btoa})
+const {prepare,parseCurl,toCurl,fresh,queryRows,withQuery,openRequest,quickHeader,tabSession,restoreSession} =
+  vm.runInNewContext(source+'\n;({prepare,parseCurl,toCurl,fresh,queryRows,withQuery,openRequest,quickHeader,tabSession,restoreSession})',{URLSearchParams,btoa})
+
+test('重开时恢复多个请求的输入和当前标签，排除响应和运行状态',()=>{
+  const r={...fresh(),name:'草稿',method:'POST',url:'{{base}}/p?id=7',type:'JSON',body:'{"x":',
+    headers:[['X-Token','test-token']],form:[['a','1']],auth:'Basic',user:'A',secret:'test-pass',timeout:42,follow:false}
+  const a={r,edit:'请求体',view:'响应头',dirty:true,result:{body:'不保存'},token:'运行中',error:'上次错误'}
+  const b={r:{...fresh(),auth:'Bearer',secret:'test-bearer'},edit:'鉴权',view:'原文',dirty:true}
+  const text=JSON.stringify(tabSession([a,b],b))
+  assert.doesNotMatch(text,/不保存|运行中|上次错误/)
+  const restored=restoreSession(JSON.parse(text),[])
+  assert.equal(restored.tabs.length,2)
+  assert.equal(restored.current,restored.tabs[1])
+  assert.equal(restored.current.r.secret,'test-bearer')
+  assert.equal(restored.tabs[0].edit,'请求体')
+  assert.equal(restored.tabs[0].view,'响应头')
+  assert.equal(restored.tabs[0].dirty,true)
+  assert.deepEqual(JSON.parse(JSON.stringify(restored.tabs[0].r)),JSON.parse(JSON.stringify(r)))
+})
+test('收藏只存引用，修改后的草稿独立恢复，关闭后不再出现',()=>{
+  const r={...fresh(),id:'one',url:'https://example.com',headers:[['X-Test','old']]}
+  const groups=[{items:[r]}]
+  const saved={r,edit:'请求头',view:'原文',dirty:false}
+  const initial=tabSession([saved],saved)
+  assert.equal(initial.tabs[0].id,'one')
+  assert.equal(initial.tabs[0].request,undefined)
+  const t=restoreSession(initial,groups).current
+  t.r.headers[0][1]='new'
+  t.dirty=true
+  const draft=restoreSession(tabSession([t],t),groups)
+  assert.equal(draft.current.r.headers[0][1],'new')
+  assert.equal(r.headers[0][1],'old')
+  assert.equal(restoreSession(tabSession([],null),groups).tabs.length,0)
+})
+test('旧工作区和已失效的收藏引用均能安全打开',()=>{
+  assert.equal(restoreSession(undefined,[]).tabs.length,0)
+  const session={active:0,tabs:[{id:'removed'},{request:fresh()}]}
+  const restored=restoreSession(session,[])
+  assert.equal(restored.tabs.length,1)
+  assert.equal(restored.current,restored.tabs[0])
+})
 
 test('地址和参数双向更新，保留重复键、空值和片段',()=>{
   const url='{{base}}/search?q=a+b&q=%E4%B8%AD&empty=#part?x=1'

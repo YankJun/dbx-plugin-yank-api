@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "com.yank.api",
   "name": "YankAPI",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "publisher": "yank",
   "description": "HTTP 接口调试、请求集合与环境管理",
   "icon": "assets/plugin.svg",

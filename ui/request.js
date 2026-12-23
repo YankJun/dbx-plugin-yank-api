@@ -36,6 +36,81 @@ function openRequest(r) {
   return {...r,url:base+'?'+(query?query+'&':'')+extra+hash,params:[]}
 }
 
+// 仅缓存编辑内容。已保存且未改动的请求直接引用集合，避免重复占用空间。
+function tabSession(tabs,current) {
+  return {
+    active:tabs.indexOf(current),
+    tabs:tabs.map(({r,edit,view,dirty,projectId,folderId})=>({
+      edit,view,dirty,projectId,folderId,...(r.id && !dirty ? {id:r.id} : {request:r})
+    }))
+  }
+}
+
+function restoreSession(session,groups) {
+  const restored=[]
+  let current
+  if (Array.isArray(session?.tabs)) {
+    const saved=new Map(groups.flatMap(g=>g.items.map(r=>[r.id,r])))
+    session.tabs.forEach((item,i)=>{
+      const r=item?.request||saved.get(item?.id)
+      if (!r || typeof r.url!=='string') return
+      const request=openRequest({...fresh(),...JSON.parse(JSON.stringify(r))})
+      const t={r:request,edit:item.edit||'参数',view:item.view||'响应体',dirty:!!item.dirty,
+        projectId:item.projectId,folderId:item.folderId}
+      restored.push(t)
+      if (i===session.active) current=t
+    })
+  }
+  return {tabs:restored,current:current||restored[0]}
+}
+
+// 旧工作区沿用原有目录和请求 ID，恢复时以已保存的请求位置为准。
+function initProjects(data,tabs) {
+  if (!data.projects?.length) data.projects=[{id:'default',name:'默认项目',envId:data.selected||''}]
+  const ids=new Set(data.projects.map(p=>p.id))
+  const fallback=data.projects[0].id
+  const locations=new Map()
+  for (const group of data.groups) {
+    if (!ids.has(group.projectId)) group.projectId=fallback
+    for (const r of group.items) locations.set(r.id,group)
+  }
+  for (const item of data.history) {
+    if (!ids.has(item.projectId)) item.projectId=locations.get(item.id)?.projectId||fallback
+  }
+  for (const t of tabs) {
+    const folder=locations.get(t.r.id)
+    if (folder) {
+      t.projectId=folder.projectId
+      t.folderId=folder.id
+    }
+    if (!ids.has(t.projectId)) t.projectId=fallback
+  }
+}
+
+function folderTree(dirs) {
+  const children=new Map()
+  for (const g of dirs) {
+    if (!children.has(g.parentId)) children.set(g.parentId,[])
+    children.get(g.parentId).push(g)
+  }
+  return dirs.filter(g=>!g.parentId).map(root=>({root,children:children.get(root.id)||[]}))
+}
+
+function validateFolder(dirs,group,name,parentId) {
+  if (!name || dirs.some(g=>g!==group && (g.parentId||'')===parentId && g.name===name))
+    throw Error('同级目录名称不能为空或重复')
+  if (!parentId) return
+  const parent=dirs.find(g=>g.id===parentId)
+  if (!parent || parent===group || parent.parentId || (group && dirs.some(g=>g.parentId===group.id)))
+    throw Error('项目最多支持两层目录')
+}
+
+function projectVariables(envs,project,folder) {
+  const defaults=envs.find(e=>e.id===folder?.defaultsId)
+  const env=envs.find(e=>e.id===project.envId)
+  return Object.fromEntries([...pairs(defaults?.rows||[]),...pairs(env?.rows||[])])
+}
+
 function quickHeader(rows,name,value) {
   const index=rows.findIndex(([k])=>k.trim().toLowerCase()===name.toLowerCase())
   if (index<0) return rows.push([name,value])-1

@@ -31,6 +31,13 @@ nav{border-bottom:1px solid var(--line);overflow:auto;flex-shrink:0;gap:12px;pad
 nav button{height:39px;border-radius:0;border-bottom:2px solid transparent;padding:4px}
 nav button.active{background:none;border-color:var(--teal);font-weight:600}
 #sideNav{justify-content:space-around}
+.projects{padding:10px 8px 4px 12px;gap:2px}
+.projects select{flex:1;font-weight:600}
+.projects button{width:28px;padding:4px}
+.item button+button{min-width:23px}
+.item button+button svg{width:14px}
+#fields label{display:grid;gap:5px;color:var(--muted)}
+#fields label select,#fields label input{color:var(--ink);width:100%}
 .search{margin:12px 8px 10px 12px}
 #list{overflow:auto;padding:0 6px}
 .item{border-radius:4px;gap:0;margin:1px 0}
@@ -41,6 +48,9 @@ nav button.active{background:none;border-color:var(--teal);font-weight:600}
 .item button+button{padding:4px}
 .item small,.tab small{font:bold 11px Consolas,monospace}
 .child{padding-left:14px}
+.nested{padding-left:30px}
+.item button+button{width:24px}
+.item button:first-child{min-width:0}
 .strip{background:var(--soft);border-bottom:1px solid var(--line);padding-right:8px;flex-shrink:0}
 #tabs{overflow:auto;gap:0}
 .tab{border-right:1px solid var(--line);border-top:2px solid transparent;max-width:215px;flex:none;gap:0}
