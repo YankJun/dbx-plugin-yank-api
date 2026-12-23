@@ -1,6 +1,34 @@
-# YankAPI
+# YankAPI · DBX HTTP 接口调试插件
 
-YankAPI 是一款 DBX HTTP 接口调试插件。你可以在工作台里编辑请求、切换环境、查看响应，并将常用请求保存到集合。安装后无需另装 Go、Node.js 或 HTTP 代理。
+YankAPI 是一款 [DBX](https://github.com/t8y2/dbx) HTTP 接口调试插件，重点支持**部分 glibc 版本低于 2.28 的麒麟服务器操作系统**。通过 DBX Web，你可以从浏览器发起调试，由麒麟服务器直接请求内网接口。
+
+在这些服务器上，依赖较新 glibc 的插件可能因缺少所需的库版本而无法启动。从 v0.1.2 起，YankAPI 在 Linux 上使用 `CGO_ENABLED=0` 静态构建 Go 后端，无需为该后端升级系统 glibc。
+
+> **兼容范围**　已检查 v0.1.3 的 Linux ARM64 和 x64 发布包，两个后端均无 glibc 动态依赖。尚未在 glibc 低于 2.28 的麒麟服务器上完成实机验收。DBX 本身仍需能在目标系统上运行。
+
+[下载安装](#下载安装) · [麒麟服务器部署指南](docs/README.md#麒麟服务器兼容性) · [项目与草稿](docs/README.md#项目和草稿) · [导入接口](docs/README.md#导入接口)
+
+## 核心能力
+
+### 1. 发送请求与查看响应
+
+- 编辑 URL 时自动填入查询参数，修改参数表时同步更新 URL。
+- 快速添加常用请求头，切换 JSON、文本或 URL 编码表单，支持 Basic 和 Bearer 鉴权。
+- 支持取消请求、设置超时和跟随同源重定向。可查看状态码、耗时、响应大小、响应头、原文和格式化 JSON。
+
+### 2. 按项目管理接口
+
+- 每个项目可建立两级目录，独立管理标签页、请求历史和环境绑定。支持跨项目移动请求。
+- 用 `{{baseUrl}}/orders` 这样的地址复用请求。切换项目环境即可更换服务地址。
+- 重开工作台时恢复上次的草稿和活动标签。点击“保存”才会更新目录中的收藏。
+
+### 3. 导入已有接口
+
+| 来源 | 支持内容 |
+| --- | --- |
+| OpenAPI 3、Swagger 2 | 本地 JSON 或 YAML 规范文档，按标题和标签分组 |
+| Postman | Collection v2.0、v2.1 和环境 JSON，保留文件夹路径与集合变量 |
+| cURL | 粘贴命令生成请求，也可将当前请求导出为 cURL |
 
 ## 下载安装
 
@@ -14,39 +42,55 @@ YankAPI 是一款 DBX HTTP 接口调试插件。你可以在工作台里编辑�
 | macOS | Intel | [darwin-x64.dbxp](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.3/com.yank.api-0.1.3-darwin-x64.dbxp) |
 | macOS | Apple 芯片 | [darwin-arm64.dbxp](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.3/com.yank.api-0.1.3-darwin-arm64.dbxp) |
 
-> Linux 版从 v0.1.2 起关闭 CGO。麒麟 V10 ARM64（glibc 2.28）请使用上表中的 Linux ARM64 包，勿使用依赖 glibc 2.34 的 v0.1.1 发布包。
+在麒麟服务器或运行 DBX Web 的容器中执行 `uname -m`。输出 `aarch64` 时选 Linux ARM64，输出 `x86_64` 时选 Linux x64。旧版麒麟请避开依赖 glibc 2.34 的 v0.1.1 Linux ARM64 包。
+
+### 在 DBX 中使用
 
 1. 对照 [v0.1.3 校验清单](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.3/release-candidates.json)检查下载文件的 SHA-256。
 2. 在 DBX 插件中心临时开启“允许安装未签名开发包”，从本地安装 `.dbxp` 后关闭该选项。DBX Web 用户请先阅读[服务端安装步骤](docs/README.md#安装与验收)。
 3. 在工具栏或命令面板中选择“打开 YankAPI”，输入请求地址，点击“发送”。
 
-请求由 DBX 主机发出。所有打开的请求会自动缓存，包括密码、Token 和请求头。草稿和环境变量会以明文写入插件数据目录，请仅在可信的单用户环境中使用。
+请求从 DBX 主机发出。在 DBX Web 中，`localhost` 指向服务器或容器。运行插件无需另装 Go、Node.js 或 HTTP 代理。
 
-## 功能
+> **隐私提醒**　请求草稿、密码、Token、请求头及环境变量会以明文保存在 DBX 主机上。请仅在可信的单用户环境中使用。
 
-- 项目分组和两级接口目录，支持跨项目移动请求
-- 每个项目独立选择一个环境，随时切换或解绑
-- 自动恢复打开的标签和未保存的草稿，[查看使用说明](docs/README.md#项目和草稿)
-- [批量导入](docs/README.md#导入接口) OpenAPI 3 / Swagger 2 规范文档（JSON、YAML）、Postman Collection v2.0 / v2.1 和环境 JSON
-- HTTP 方法、查询参数、请求头、JSON、文本和 URL 编码表单
-- Basic Auth 和 Bearer Token
-- URL 查询参数与参数表双向同步
-- 常用请求头快捷设置
-- 请求体和鉴权标签切换
-- cURL 导入与导出
-- 请求历史、环境变量和多标签工作台
-- 状态码、响应头、JSON 格式化、耗时和响应大小
+## 项目结构
 
-## 开发
-
-项目采用 DBX 官方 Go 插件模板的目录结构。开发需要 Node.js 22+、Go 1.22+ 和 `@dbx-app/plugin-cli`，运行安装包测试还需要 Python 3。
-
-```powershell
-dbx-plugin dev --port 5190
-dbx-plugin package .
+```text
+dbx-plugin-yank-api/
+├── manifest.json                     插件标识、权限和工作台入口
+├── dbx-plugin.toml                   构建与打包配置
+├── assets/                           图标与第三方许可证
+├── ui/                               请求编辑、项目管理及文档导入
+├── backend/                          Go 后端，负责 HTTP 请求和工作区持久化
+├── tests/                            Node.js 测试
+├── docs/README.md                    部署与使用指南
+└── .github/workflows/plugin-release.yml
 ```
 
-本地打包只生成当前平台的原生后端和界面资源。详见[构建与测试指南](docs/README.md#重新构建)。
+## 本地开发与打包
+
+准备 Node.js 22+ 和 Go 1.22+，在项目根目录执行以下命令。
+
+### 运行测试
+
+```sh
+node --test tests/*.test.mjs
+```
+
+### 启动浏览器调试
+
+```sh
+npx @dbx-app/plugin-cli@0.1.11 dev --path . --port 5190
+```
+
+### 构建当前平台的安装包
+
+```sh
+npx @dbx-app/plugin-cli@0.1.11 package .
+```
+
+安装包和校验信息输出到 `dist/`。为旧版麒麟构建时，请按[静态构建步骤](docs/README.md#麒麟-v10-静态构建)关闭 CGO，并检查后端的动态依赖。
 
 ## 发布
 

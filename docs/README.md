@@ -2,9 +2,22 @@
 
 插件 ID 为 `com.yank.api`，发布者为 `yank`。DBX 工作台负责编辑和显示，运行在 DBX 主机上的 Go 进程负责发送请求。安装后无需另外部署 HTTP 代理或安装 Go、Node.js。
 
+## 麒麟服务器兼容性
+
+YankAPI 的 Linux 后端采用静态构建，目的是支持部分 **glibc 低于 2.28** 的麒麟服务器。先确认 DBX 在目标环境中可以正常启动，再在运行 DBX 的主机或容器中检查系统信息。
+
+```sh
+uname -m
+getconf GNU_LIBC_VERSION
+```
+
+架构决定下载哪个包。例如，输出 `aarch64` 和 `glibc 2.27` 时，选择 v0.1.3 的 Linux ARM64 包。glibc 恰好为 2.28 的 ARM64 服务器也选择同一份包。
+
+已检查 v0.1.3 两份 Linux 发布包的 ELF 文件，均无动态加载器和 glibc 版本依赖。此检查只覆盖插件后端。对于 glibc 低于 2.28 的麒麟服务器，仍需在目标环境验证 DBX 加载、DNS 解析和 HTTPS 证书信任。
+
 ## 安装与验收
 
-从[下载表](../README.md#下载安装)获取与 DBX 主机匹配的未签名开发包。使用 DBX Web 时，在运行服务的服务器或容器内执行 `uname -m`。Linux 用户还可用 `getconf GNU_LIBC_VERSION` 查看 glibc 版本。
+从[下载表](../README.md#下载安装)获取与 DBX 主机匹配的未签名开发包。
 
 | DBX 运行环境 | 目标标识 | 选包提示 |
 | --- | --- | --- |
@@ -89,24 +102,15 @@ readelf -V dist/yankapi-arm64
 
 检查程序头中没有 `INTERP` 或 `DYNAMIC` 段，版本信息中没有 `GLIBC_` 依赖。通过后安装本次生成的 `.dbxp`，再按上面的步骤验证请求和持久化。
 
-已配置本地 QEMU 环境的维护者也可在 `.tools/armvm/` 中运行以下命令。镜像和辅助脚本未随仓库发布。请等待 QEMU 正常退出后再运行最后一行。
-
-```powershell
-python boot.py
-.\bin\qemu-system-aarch64.exe -machine virt -cpu cortex-a72 -accel tcg,thread=multi -smp 4 -m 3072 -kernel Image -initrd init.cpio -append "console=ttyAMA0 panic=1 quiet" -nodefaults -no-reboot -display none -serial file:guest.log -monitor none -nic none
-python receive.py
-```
-
 ### 测试
 
-各平台都可运行 Node.js 请求测试。安装包测试需要在 Windows x64 上运行，先将同一版本的 Windows x64 包、静态 Linux ARM64 包和各自的 `.artifact.json` 放入 `dist/`。
+在项目根目录运行 Node.js 测试，覆盖请求构造、接口导入、项目分组和草稿恢复。
 
-```powershell
-python -X utf8 tests/check.py
+```sh
 node --test tests/*.test.mjs
 ```
 
-注意，原有的 `build.py` 使用自定义交叉打包流程，会覆盖同名 ARM64 包。使用官方流程时请跳过该脚本。测试从实际安装包读取二进制，在 Windows 回环服务上测试请求。修改版本时同步更新 `manifest.json` 和 `backend/main.go`。
+发布前请按[安装与验收](#安装与验收)在目标平台验证安装包。修改版本时同步更新 `manifest.json` 和 `backend/main.go`。
 
 ## 参考
 
