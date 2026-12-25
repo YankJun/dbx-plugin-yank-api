@@ -93,7 +93,7 @@ func handle(m message) (any, error) {
 		if json.Unmarshal(m.Params, &p) != nil || !slices.Contains(p.Host.ProtocolVersions, 1) {
 			return nil, errors.New("需要 DBX Sidecar 协议 v1")
 		}
-		return object{"protocolVersion": 1, "capabilities": []string{}, "plugin": object{"id": "com.yank.api", "version": "0.1.3"}}, nil
+		return object{"protocolVersion": 1, "capabilities": []string{}, "plugin": object{"id": "com.yank.api", "version": "0.1.4"}}, nil
 	case "http/cancel":
 		var p struct{ Token string }
 		if json.Unmarshal(m.Params, &p) == nil {

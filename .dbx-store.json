@@ -7,12 +7,11 @@
   "source": "https://github.com/YankJun/dbx-plugin-yank-api",
   "homepage": "https://github.com/YankJun/dbx-plugin-yank-api",
   "license": "Apache-2.0",
-  "releaseNotes": "新增项目分组、两级接口目录和项目环境绑定，自动缓存并恢复请求草稿。草稿含明文凭证。",
+  "releaseNotes": "修复商店中文元数据校验错误，保留项目分组、两级目录和请求草稿自动恢复功能。",
   "localizations": {
     "zh-CN": {
       "name": "YankAPI",
-      "description": "HTTP 接口调试、请求集合与环境管理，支持 cURL 导入导出。",
-      "releaseNotes": "新增项目分组、两级接口目录和项目环境绑定，自动缓存并恢复请求草稿。草稿含明文凭证。"
+      "description": "HTTP 接口调试、请求集合与环境管理，支持 cURL 导入导出。"
     }
   }
 }

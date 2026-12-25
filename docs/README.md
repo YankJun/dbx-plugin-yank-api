@@ -1,4 +1,4 @@
-# YankAPI 0.1.3
+# YankAPI 0.1.4
 
 插件 ID 为 `com.yank.api`，发布者为 `yank`。DBX 工作台负责编辑和显示，运行在 DBX 主机上的 Go 进程负责发送请求。安装后无需另外部署 HTTP 代理或安装 Go、Node.js。
 
@@ -11,9 +11,9 @@ uname -m
 getconf GNU_LIBC_VERSION
 ```
 
-架构决定下载哪个包。例如，输出 `aarch64` 和 `glibc 2.27` 时，选择 v0.1.3 的 Linux ARM64 包。glibc 恰好为 2.28 的 ARM64 服务器也选择同一份包。
+架构决定下载哪个包。例如，输出 `aarch64` 和 `glibc 2.27` 时，选择 v0.1.4 的 Linux ARM64 包。glibc 恰好为 2.28 的 ARM64 服务器也选择同一份包。
 
-已检查 v0.1.3 两份 Linux 发布包的 ELF 文件，均无动态加载器和 glibc 版本依赖。此检查只覆盖插件后端。对于 glibc 低于 2.28 的麒麟服务器，仍需在目标环境验证 DBX 加载、DNS 解析和 HTTPS 证书信任。
+已检查 v0.1.4 两份 Linux 发布包的 ELF 文件，均无动态加载器和 glibc 版本依赖。此检查只覆盖插件后端。对于 glibc 低于 2.28 的麒麟服务器，仍需在目标环境验证 DBX 加载、DNS 解析和 HTTPS 证书信任。
 
 ## 安装与验收
 
@@ -23,11 +23,11 @@ getconf GNU_LIBC_VERSION
 | --- | --- | --- |
 | Windows x64 | `windows-x64` | 适用于 x64 版 DBX |
 | Linux x86_64 | `linux-x64` | 在服务端确认架构 |
-| Linux aarch64 | `linux-arm64` | v0.1.3 关闭 CGO。麒麟 V10 用户可参阅[静态构建说明](#麒麟-v10-静态构建) |
+| Linux aarch64 | `linux-arm64` | v0.1.4 关闭 CGO。麒麟 V10 用户可参阅[静态构建说明](#麒麟-v10-静态构建) |
 | macOS Intel | `darwin-x64` | 适用于 Intel 版 DBX |
 | macOS Apple 芯片 | `darwin-arm64` | 适用于原生 ARM64 版 DBX |
 
-1. 用 Windows 的 `Get-FileHash`、Linux 的 `sha256sum` 或 macOS 的 `shasum -a 256` 计算安装包摘要。GitHub 发布包请对照 [release-candidates.json](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.3/release-candidates.json) 中相应目标的 `sha256`，本地构建包请对照同次构建的 `.artifact.json`。原生进程使用 DBX 运行账户权限，请确认来源可信。
+1. 用 Windows 的 `Get-FileHash`、Linux 的 `sha256sum` 或 macOS 的 `shasum -a 256` 计算安装包摘要。GitHub 发布包请对照 [release-candidates.json](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.4/release-candidates.json) 中相应目标的 `sha256`，本地构建包请对照同次构建的 `.artifact.json`。原生进程使用 DBX 运行账户权限，请确认来源可信。
 2. Web 0.6.60 服务默认拒绝未签名包。如需部署此开发包，管理员须在 DBX Web 服务或容器启动环境中设置 `DBX_ALLOW_UNSIGNED_PLUGINS=1`，重启使其生效。安装期间请限制服务访问，安装后恢复原设置并重启。桌面版不需要此服务端设置。
 3. 在 DBX 插件中心允许安装未签名开发包，从本地安装对应平台的文件，然后关闭该选项。用工具栏或命令面板中的“打开 YankAPI”进入工作台。
 4. 建立一个环境并添加 `baseUrl`，填入从 DBX 主机能访问的测试服务地址。在地址框输入 `{{baseUrl}}/health`，按实际健康检查路径调整，点击发送，检查状态码、耗时、正文和响应头。请求从 DBX 进程所在主机或容器发出，Web 上的 localhost 指向服务器或容器自身。
@@ -95,7 +95,7 @@ GitHub 的 v0.1.1 Linux ARM64 后端依赖 `GLIBC_2.34`，无法在 glibc 2.28 �
 
 ```sh
 CGO_ENABLED=0 GOARM64=v8.0 dbx-plugin package .
-unzip -p dist/com.yank.api-0.1.3-linux-arm64.dbxp bin/linux-arm64/dbx-plugin-yank-api > dist/yankapi-arm64
+unzip -p dist/com.yank.api-0.1.4-linux-arm64.dbxp bin/linux-arm64/dbx-plugin-yank-api > dist/yankapi-arm64
 readelf -lW dist/yankapi-arm64
 readelf -V dist/yankapi-arm64
 ```
