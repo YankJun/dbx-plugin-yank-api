@@ -15,6 +15,7 @@ YankAPI 是一款 [DBX](https://github.com/t8y2/dbx) HTTP 接口调试插件，�
 - 编辑 URL 时自动填入查询参数，修改参数表时同步更新 URL。
 - 快速添加常用请求头，切换 JSON、文本或 URL 编码表单，支持 Basic 和 Bearer 鉴权。
 - 支持取消请求、设置超时和跟随同源重定向。可查看状态码、耗时、响应大小、响应头、原文和格式化 JSON。
+- v0.1.5 将响应体上限从 1 MiB 提高到 10 MiB。图片响应可直接预览，也可切换到 Base64 标签查看和复制编码。
 
 ### 2. 按项目管理接口
 
@@ -30,23 +31,27 @@ YankAPI 是一款 [DBX](https://github.com/t8y2/dbx) HTTP 接口调试插件，�
 | Postman | Collection v2.0、v2.1 和环境 JSON，保留文件夹路径与集合变量 |
 | cURL | 粘贴命令生成请求，也可将当前请求导出为 cURL |
 
+### 4. 导出项目接口文档
+
+点击“导出文档”，一次导出当前项目的两级目录和已保存接口。对接其他工具可选 OpenAPI 3.0.3（JSON 或 YAML），日常维护可选 Markdown，对外交付可选带目录和字段表的 Word 文档。导出时省略参数值和请求体示例，分享前仍需检查名称与路径。详见[导出说明](docs/README.md#导出项目接口文档)。
+
 ## 下载安装
 
 按 **运行 DBX 的主机** 选择安装包。使用 DBX Web 时，请看服务端或容器的系统和架构。即使从 Windows 浏览器访问 Linux 服务器，也应下载 Linux 包。
 
-| 系统 | 处理器架构 | v0.1.4 未签名开发包 |
+| 系统 | 处理器架构 | v0.1.5 未签名开发包 |
 | --- | --- | --- |
-| Windows | x64 | [windows-x64.dbxp](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.4/com.yank.api-0.1.4-windows-x64.dbxp) |
-| Linux | x86_64 | [linux-x64.dbxp](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.4/com.yank.api-0.1.4-linux-x64.dbxp) |
-| Linux | ARM64（aarch64） | [linux-arm64.dbxp](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.4/com.yank.api-0.1.4-linux-arm64.dbxp) |
-| macOS | Intel | [darwin-x64.dbxp](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.4/com.yank.api-0.1.4-darwin-x64.dbxp) |
-| macOS | Apple 芯片 | [darwin-arm64.dbxp](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.4/com.yank.api-0.1.4-darwin-arm64.dbxp) |
+| Windows | x64 | [windows-x64.dbxp](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.5/com.yank.api-0.1.5-windows-x64.dbxp) |
+| Linux | x86_64 | [linux-x64.dbxp](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.5/com.yank.api-0.1.5-linux-x64.dbxp) |
+| Linux | ARM64（aarch64） | [linux-arm64.dbxp](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.5/com.yank.api-0.1.5-linux-arm64.dbxp) |
+| macOS | Intel | [darwin-x64.dbxp](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.5/com.yank.api-0.1.5-darwin-x64.dbxp) |
+| macOS | Apple 芯片 | [darwin-arm64.dbxp](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.5/com.yank.api-0.1.5-darwin-arm64.dbxp) |
 
 在麒麟服务器或运行 DBX Web 的容器中执行 `uname -m`。输出 `aarch64` 时选 Linux ARM64，输出 `x86_64` 时选 Linux x64。旧版麒麟请避开依赖 glibc 2.34 的 v0.1.1 Linux ARM64 包。
 
 ### 在 DBX 中使用
 
-1. 对照 [v0.1.4 校验清单](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.4/release-candidates.json)检查下载文件的 SHA-256。
+1. 对照 [v0.1.5 校验清单](https://github.com/YankJun/dbx-plugin-yank-api/releases/download/v0.1.5/release-candidates.json)检查下载文件的 SHA-256。
 2. 在 DBX 插件中心临时开启“允许安装未签名开发包”，从本地安装 `.dbxp` 后关闭该选项。DBX Web 用户请先阅读[服务端安装步骤](docs/README.md#安装与验收)。
 3. 在工具栏或命令面板中选择“打开 YankAPI”，输入请求地址，点击“发送”。
 
@@ -61,7 +66,7 @@ dbx-plugin-yank-api/
 ├── manifest.json                     插件标识、权限和工作台入口
 ├── dbx-plugin.toml                   构建与打包配置
 ├── assets/                           图标与第三方许可证
-├── ui/                               请求编辑、项目管理及文档导入
+├── ui/                               请求编辑、响应预览、项目管理及文档导入导出
 ├── backend/                          Go 后端，负责 HTTP 请求和工作区持久化
 ├── tests/                            Node.js 测试
 ├── docs/README.md                    部署与使用指南
@@ -94,7 +99,7 @@ npx @dbx-app/plugin-cli@0.1.11 package .
 
 ## 发布
 
-发布 GitHub Release 后，[发布工作流](.github/workflows/plugin-release.yml)调用 DBX 官方工作流，分别构建五个平台的候选包。[v0.1.4 发布页](https://github.com/YankJun/dbx-plugin-yank-api/releases/tag/v0.1.4)提供五份 `.dbxp` 和一份汇总文件 `release-candidates.json`。
+发布 GitHub Release 后，[发布工作流](.github/workflows/plugin-release.yml)调用 DBX 官方工作流，分别构建五个平台的候选包。[v0.1.5 发布页](https://github.com/YankJun/dbx-plugin-yank-api/releases/tag/v0.1.5)提供五份 `.dbxp` 和一份汇总文件 `release-candidates.json`。
 
 `.dbxp` 文件只作为 GitHub Release 资产，不提交到 Git 历史。官方商店签名由 `t8y2/dbx-store` 维护者完成。
 

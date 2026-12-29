@@ -18,7 +18,7 @@ type request struct {
 	Follow                   bool
 }
 
-const bodyLimit = 1 << 20
+const bodyLimit = 10 << 20
 
 func send(ctx context.Context, p request) (any, error) {
 	if p.Timeout < 1 || p.Timeout > 300 {

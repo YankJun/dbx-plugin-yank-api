@@ -6,6 +6,32 @@ const fresh = () => ({
   type:'无', body:'', auth:'无', user:'', secret:'', timeout:30, follow:true
 })
 
+function responseImage(r) {
+  if (!r?.body) return null
+  const header=Object.entries(r.headers).find(([k])=>k.toLowerCase()==='content-type')
+  let mime=header?.[1]?.[0]?.split(';')[0].trim().toLowerCase()||''
+  if (!/^image\/[a-z0-9.+-]+$/.test(mime)) {
+    // 部分下载接口只返回通用类型，按文件头识别常见图片。
+    const head=r.binary?atob(r.body.slice(0,32)):r.body.slice(0,256)
+    if (head.startsWith('\x89PNG\r\n\x1a\n')) mime='image/png'
+    else if (head.startsWith('\xff\xd8\xff')) mime='image/jpeg'
+    else if (/^GIF8[79]a/.test(head)) mime='image/gif'
+    else if (/^RIFF.{4}WEBP/s.test(head)) mime='image/webp'
+    else if (/^.{4}ftypavi[fs]/s.test(head)) mime='image/avif'
+    else if (/^BM.{4}\0\0\0\0/s.test(head)) mime='image/bmp'
+    else if (/^\0\0\x01\0/.test(head)) mime='image/x-icon'
+    else if (/^\s*(?:<\?xml[^>]*>\s*)?<svg[\s>]/i.test(head)) mime='image/svg+xml'
+    else return null
+  }
+  if (r.truncated) return {mime,base64:''}
+  if (r.binary) return {mime,base64:r.body}
+  // 后端将有效 UTF-8 作为原文返回，按原始字节分块转换，避免调用栈溢出。
+  const bytes=new TextEncoder().encode(r.body)
+  let raw=''
+  for (let i=0;i<bytes.length;i+=8192) raw+=String.fromCharCode(...bytes.subarray(i,i+8192))
+  return {mime,base64:btoa(raw)}
+}
+
 function splitURL(url) {
   const [,base,query='',hash=''] = url.match(/^([^?#]*)(?:\?([^#]*))?(#.*)?$/s)
   return {base,query,hash}

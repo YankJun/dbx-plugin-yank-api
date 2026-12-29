@@ -38,7 +38,8 @@ func reply(id json.RawMessage, value any, err error) {
 		r["result"] = value
 	}
 	data, _ := json.Marshal(r)
-	if len(data) > 7<<20 {
+	// JSON 转义最多将响应体扩为六倍，输出仍须小于 DBX 的 64 MiB 单行上限。
+	if len(data) > 63<<20 {
 		reply(id, nil, errors.New("结果超过 DBX 消息限制"))
 		return
 	}
@@ -93,7 +94,7 @@ func handle(m message) (any, error) {
 		if json.Unmarshal(m.Params, &p) != nil || !slices.Contains(p.Host.ProtocolVersions, 1) {
 			return nil, errors.New("需要 DBX Sidecar 协议 v1")
 		}
-		return object{"protocolVersion": 1, "capabilities": []string{}, "plugin": object{"id": "com.yank.api", "version": "0.1.4"}}, nil
+		return object{"protocolVersion": 1, "capabilities": []string{}, "plugin": object{"id": "com.yank.api", "version": "0.1.5"}}, nil
 	case "http/cancel":
 		var p struct{ Token string }
 		if json.Unmarshal(m.Params, &p) == nil {

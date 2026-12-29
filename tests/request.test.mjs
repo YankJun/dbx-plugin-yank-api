@@ -4,6 +4,24 @@ import assert from 'node:assert/strict'
 import vm from 'node:vm'
 
 const source = readFileSync(new URL('../ui/request.js',import.meta.url),'utf8')
+const {responseImage}=vm.runInNewContext(source+'\n;({responseImage})',{btoa,atob,TextEncoder})
+
+test('图片响应识别类型和文件签名，二进制响应不重复编码',()=>{
+  const body='iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB'
+  const image=responseImage({binary:true,body,headers:{'Content-Type':['application/octet-stream']}})
+  assert.equal(image.mime,'image/png')
+  assert.equal(image.base64,body)
+  assert.equal(responseImage({binary:true,body:'YWJj',headers:{'content-type':['IMAGE/WEBP; charset=binary']}}).mime,'image/webp')
+  assert.equal(responseImage({binary:true,body:'JVBERi0x',headers:{}}),null)
+  assert.equal(responseImage({body:'{"url":"test.png"}',headers:{}}),null)
+})
+test('SVG 按 UTF-8 原文编码，截断和空图片不提供残缺的 Base64',()=>{
+  const body='<svg><title>示意图</title></svg>'
+  const headers={'Content-Type':['image/svg+xml; charset=utf-8']}
+  assert.equal(responseImage({body,headers}).base64,Buffer.from(body).toString('base64'))
+  assert.equal(responseImage({body,headers,truncated:true}).base64,'')
+  assert.equal(responseImage({body:'',headers}),null)
+})
 const {prepare,parseCurl,toCurl,fresh,queryRows,withQuery,openRequest,quickHeader,tabSession,restoreSession} =
   vm.runInNewContext(source+'\n;({prepare,parseCurl,toCurl,fresh,queryRows,withQuery,openRequest,quickHeader,tabSession,restoreSession})',{URLSearchParams,btoa})
 

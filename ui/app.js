@@ -233,14 +233,20 @@ function edit() {
   }
 }
 function response() {
-  const {result:r,error,token,view}=tab
-  nav('responseNav',['响应体','原文','响应头'],view,x=>{tab.view=x;response();cacheDraft()})
+  const {result:r,error,token,image}=tab
+  const views=['响应体','原文','响应头']
+  if (image) views.unshift('图片预览','Base64')
+  const view=views.includes(tab.view)?tab.view:views[0]
+  nav('responseNav',views,view,x=>{tab.view=x;response();cacheDraft()})
   $('send').innerHTML=icons[token?'square':'send']
   $('send').append(token?'取消':'发送')
   $('send').classList.toggle('stop',!!token)
   $('stats').textContent=''
-  $('copy').disabled=!r
+  const imageView=view==='图片预览'||view==='Base64'
+  $('copy').disabled=!r||!!(image && r.truncated && view!=='响应头')
+  $('copy').title=imageView?'复制 Base64':'复制响应'
   const box=$('response')
+  box.scrollTop=0
   if (!r) {
     const empty=el('div','empty')
     empty.innerHTML=icons[token?'loader-circle':error?'circle-alert':'inbox']
@@ -248,8 +254,19 @@ function response() {
     return box.replaceChildren(empty)
   }
   $('stats').replaceChildren(el('b',r.status>=400?'bad':'ok',r.label),
-    '  ·  '+r.ms+' ms  ·  '+r.size+' B'+(r.truncated?'（已截断）':'')+(r.binary?'  Base64':''))
-  let text=r.body
+    '  ·  '+r.ms+' ms  ·  '+r.size+' B'+(r.truncated?'（已截断）':'')+(image?'  '+image.mime:r.binary?'  Base64':''))
+  if (imageView && r.truncated)
+    return box.replaceChildren(el('div','empty','图片超过 10 MiB，响应已截断，无法预览或获取完整 Base64。'))
+  if (view==='图片预览') {
+    const img=el('img','response-image')
+    img.alt='响应图片'
+    img.onload=()=>{img.title=img.naturalWidth+' × '+img.naturalHeight}
+    img.onerror=()=>img.replaceWith(el('div','empty','图片无法解码，可切换到 Base64 查看编码。'))
+    box.replaceChildren(img)
+    img.src='data:'+image.mime+';base64,'+image.base64
+    return
+  }
+  let text=view==='Base64'?image.base64:r.body
   if (view==='响应头') text=Object.entries(r.headers).flatMap(([k,vs])=>vs.map(v=>k+': '+v)).join('\n')
   if (view==='响应体' && !r.binary && !r.truncated) {
     try {text=JSON.stringify(JSON.parse(text),null,2)} catch {}
@@ -271,9 +288,13 @@ async function send() {
   t.token=uid()
   t.error=''
   t.result=null
+  t.image=null
   response()
   try {
     t.result=await invoke('http/send',{...p,token:t.token},p.timeout*1000+5000)
+    t.image=responseImage(t.result)
+    if (t.image && t.view==='响应体') t.view='图片预览'
+    if (!t.image && ['图片预览','Base64'].includes(t.view)) t.view='响应体'
   } catch(e) { t.error=e.message||String(e) }
   finally {
     t.token=null
@@ -593,12 +614,52 @@ $('import').onclick=()=>{
     return false
   },'','继续')
 }
+$('exportProject').onclick=()=>{
+  try {previewExport(projectDocument(project(),folders()))}
+  catch(e){toast(e)}
+}
+function previewExport(plan) {
+  const formats=['JSON','YAML','Markdown','Word']
+  let format=formats[0]
+  const choice=el('div'),info=el('div','export-info'),list=el('div','import-list')
+  const count=el('b','',plan.folders.length+' 个目录 · '+plan.count+' 个已保存接口')
+  function select(value) {
+    format=value
+    choice.replaceChildren(tags(formats,format,select))
+    info.textContent=format==='Word'?'Word 交付文档（.docx） · 含目录和字段表':
+      format==='Markdown'?'Markdown 文档（.md） · 按目录列出全部接口':
+        'OpenAPI 3.0.3 · 重复路由和无地址请求保存在扩展字段中'
+  }
+  select(format)
+  for (const {names,items} of plan.folders) {
+    const details=el('details')
+    details.append(el('summary','',names.join(' / ')+' ('+items.length+')'))
+    for (const r of items) {
+      details.append(el('div','',[r.method,r.path,r.name].join('  ')))
+      for (const note of r.notes) details.append(el('div','bad',note))
+      if (r.notes.length) details.open=true
+    }
+    list.append(details)
+  }
+  dialog('导出文档 · '+plan.name,[choice,info,count,list],()=>{
+    const confirm=$('confirm'),dismiss=$('dismiss')
+    confirm.disabled=dismiss.disabled=choice.inert=true
+    confirm.textContent='导出中…'
+    exportDocument(plan,format).then(saved=>{
+      if (saved) $('overlay').hidden=true
+    }).catch(toast).finally(()=>{
+      confirm.disabled=dismiss.disabled=choice.inert=false
+      confirm.textContent='导出'
+    })
+    return false
+  },'不含草稿、环境值、凭证和示例值。分享前请检查名称和路径中的敏感信息。','导出')
+}
 $('export').onclick=()=>{
   try {displayText('导出 cURL',toCurl(prepared()),'已展开环境变量，复制前请检查敏感信息。')}
   catch(e){toast(e)}
 }
 $('copy').onclick=async()=>{
-  const text=$('response').textContent
+  const text=tab.view==='图片预览'?tab.image.base64:$('response').textContent
   try {await navigator.clipboard.writeText(text);toast('已复制')}
   catch {displayText('复制响应',text)}
 }
